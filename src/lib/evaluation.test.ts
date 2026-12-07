@@ -71,3 +71,26 @@ describe("evaluation progress and ordering", () => {
     expect(result.completed.map((entry) => entry.unit)).toEqual(["2. 삼각형"]);
   });
 });
+
+describe("주간 대시보드 평가 연동", () => {
+  it("과목에 '평가'가 있으면 평가 칸으로 본다", async () => {
+    const m = await import("./evaluation");
+    expect(m.isEvaluationSubject("평가")).toBe(true);
+    expect(m.isEvaluationSubject("국어 평가")).toBe(true);
+    expect(m.isEvaluationSubject("국어")).toBe(false);
+  });
+  it("평가를 바꾸면 이전 자동 글만 바꾸고 직접 쓴 메모는 남긴다", async () => {
+    const m = await import("./evaluation");
+    const [a, b] = m.createDefaultEvaluation().map((e) => ({ ...e, method: "관찰" }));
+    const first = m.applyEvaluationMemo("준비물: 활동지", undefined, a);
+    expect(first).toBe(`📝 [${a!.subject}] ${a!.element}\n평가 방법: 관찰\n준비물: 활동지`);
+    expect(m.applyEvaluationMemo(first, a, b)).toBe(`${m.evaluationMemo(b!)}\n준비물: 활동지`);
+    expect(m.applyEvaluationMemo(first, a, undefined)).toBe("준비물: 활동지");
+  });
+  it("완료 체크는 해당 항목만 바꾼다", async () => {
+    const m = await import("./evaluation");
+    const list = m.createDefaultEvaluation();
+    const next = m.setEvaluationCompleted(list, list[0]!.id, true);
+    expect(next.filter((e) => e.completed).map((e) => e.id)).toEqual([list[0]!.id]);
+  });
+});

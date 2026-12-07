@@ -106,3 +106,39 @@ export function partitionEvaluation(entries: EvaluationEntry[], subject: "전체
     completed: filtered.filter((entry) => entry.completed),
   };
 }
+
+/** 주간 대시보드 과목 칸에 '평가'가 들어가면 진도 대신 평가 항목을 고른다 ("평가", "국어평가", "수학 평가"). */
+export function isEvaluationSubject(text: string): boolean {
+  return text.replace(/\s+/g, "").includes("평가");
+}
+
+/** 메모란에 자동으로 넣는 평가 안내 글 */
+export function evaluationMemo(entry: EvaluationEntry): string {
+  const head = `📝 [${entry.subject}] ${entry.element}`;
+  return entry.method.trim() ? `${head}\n평가 방법: ${entry.method.trim()}` : head;
+}
+
+/** 이전에 자동으로 넣은 평가 글을 빼고 새 평가 글을 맨 앞에 넣는다. 교사가 직접 쓴 메모는 남긴다. */
+export function applyEvaluationMemo(detail: string, prev: EvaluationEntry | undefined, next: EvaluationEntry | undefined): string {
+  let rest = detail;
+  if (prev) {
+    const old = evaluationMemo(prev);
+    if (rest.startsWith(old)) rest = rest.slice(old.length).replace(/^\n/, "");
+  }
+  if (!next) return rest;
+  return rest ? `${evaluationMemo(next)}\n${rest}` : evaluationMemo(next);
+}
+
+export function setEvaluationCompleted(entries: EvaluationEntry[], id: string, completed: boolean): EvaluationEntry[] {
+  return entries.map((entry) => (entry.id === id ? { ...entry, completed } : entry));
+}
+
+export function saveEvaluation(entries: EvaluationEntry[]) {
+  const value = JSON.stringify(entries);
+  localStorage.setItem(EVALUATION_KEY, value);
+  try {
+    window.dispatchEvent(new StorageEvent("storage", { key: EVALUATION_KEY, newValue: value }));
+  } catch {
+    /* 다음 자동 동기화 주기에 반영된다. */
+  }
+}

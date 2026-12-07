@@ -12,6 +12,8 @@ import { AttendanceCompact } from "@/components/AttendanceCompact";
 import { normalizeNotices, type Todo } from "@/lib/day-data";
 import { normalizeRules, styleFor, type ColorRule } from "@/lib/keyword-colors";
 import { ProgressCell } from "@/components/ProgressCell";
+import { EvaluationCell } from "@/components/EvaluationCell";
+import { applyEvaluationMemo, createDefaultEvaluation, EVALUATION_KEY, isEvaluationSubject, loadEvaluation, saveEvaluation, setEvaluationCompleted, type EvaluationEntry } from "@/lib/evaluation";
 import { assignProgress, plansOf, PROGRESS_KEY, semesterDays, setSlotLesson, slotKey, toggleSkip, type ProgressStore, type Slot } from "@/lib/progress";
 import { loadProgress, saveProgress } from "@/lib/progress-store";
 import { cellKey, MY_CLASS_KEY, normalizeClass, setSubject, subjectFor, YEARLY_KEY, type YCells } from "@/lib/class-sync";
@@ -30,7 +32,7 @@ export const Route = createFileRoute("/")({
   component: Dashboard,
 });
 
-type DayData = { todos: Todo[]; times?: Todo[]; notices: Todo[]; notice?: string; attendance: Attendance; periods: string[]; details?: string[] };
+type DayData = { todos: Todo[]; times?: Todo[]; notices: Todo[]; notice?: string; attendance: Attendance; periods: string[]; details?: string[]; evals?: string[] };
 type Store = Record<string, DayData>;
 
 const KEY = "teacher-dashboard-v1";
@@ -53,6 +55,7 @@ function Dashboard() {
   const [yCells, setYCells] = useState<YCells>({});
   const [myClass, setMyClass] = useState(0);
   const [progress, setProgress] = useState<ProgressStore>({});
+  const [evalEntries, setEvalEntries] = useState<EvaluationEntry[]>(createDefaultEvaluation);
   const isMobile = useIsMobile();
   const [day, setDay] = useState(() => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate()); });
 
@@ -63,6 +66,7 @@ function Dashboard() {
       try { setYCells(JSON.parse(localStorage.getItem(YEARLY_KEY) || "{}")); } catch {}
       setMyClass(normalizeClass(localStorage.getItem(MY_CLASS_KEY)));
       setProgress(loadProgress(localStorage));
+      setEvalEntries(loadEvaluation(localStorage));
     };
     readShared();
     setLoaded(true);
@@ -72,7 +76,7 @@ function Dashboard() {
       if (e.key === KEY) {
         try { setStore(JSON.parse(e.newValue || "{}")); } catch {}
       }
-      if (e.key === YEARLY_KEY || e.key === MY_CLASS_KEY || e.key === "teacher-yearly-color-rules-v1" || e.key === PROGRESS_KEY) readShared();
+      if (e.key === YEARLY_KEY || e.key === MY_CLASS_KEY || e.key === "teacher-yearly-color-rules-v1" || e.key === PROGRESS_KEY || e.key === EVALUATION_KEY) readShared();
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
@@ -246,7 +250,11 @@ function Dashboard() {
                   />
                   <div style={{ flex: 5 }} className={`grid min-w-0 ${isMobile ? "grid-cols-1" : "grid-cols-2"}`}>
                   <div className={`min-w-0 bg-sky-soft/40 px-1.5 py-1 ${isMobile ? "border-b" : "border-r"} border-sky-mid/50`}>
-                    {(() => { const sk = slotKey(k, p); const asg = assigned[sk]; const subj = asg && asg.kind !== "unregistered" ? asg.subject : ""; return (
+                    {isEvaluationSubject(v) ? (() => { const cur = get(k).evals?.[p] ?? ""; return (
+                      <EvaluationCell entries={evalEntries} selectedId={cur}
+                        onSelect={(id) => update(k, (x) => { const ev = [...(x.evals ?? ["", "", "", "", "", ""])]; const prev = evalEntries.find((e) => e.id === ev[p]); ev[p] = id; const ds = [...(x.details ?? ["", "", "", "", "", ""])]; ds[p] = applyEvaluationMemo(ds[p] ?? "", prev, evalEntries.find((e) => e.id === id)); return { ...x, evals: ev, details: ds }; })}
+                        onToggleDone={(id, done) => { const next = setEvaluationCompleted(loadEvaluation(localStorage), id, done); saveEvaluation(next); setEvalEntries(next); }} />
+                    ); })() : (() => { const sk = slotKey(k, p); const asg = assigned[sk]; const subj = asg && asg.kind !== "unregistered" ? asg.subject : ""; return (
                       <ProgressCell assignment={asg} lessons={subj ? plans[subj] : undefined}
                         onSet={(seq) => updateProgress((o) => setSlotLesson(o, slots, sk, subj, seq))}
                         onToggleSkip={() => updateProgress((o) => toggleSkip(o, sk, subj))} />
