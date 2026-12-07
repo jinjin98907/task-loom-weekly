@@ -23,7 +23,8 @@ const maybeSingle = vi.fn();
 const eq = vi.fn();
 const upsert = vi.fn();
 const from = vi.fn(() => ({ select: () => ({ eq }), upsert }));
-const context = { userId: "owner-a", supabase: { from } };
+const rpc = vi.fn();
+const context = { userId: "owner-a", supabase: { from, rpc } };
 // Invoke the actual handlers through a test-only builder, without importing router/server runtime.
 const read = pullSyncData as unknown as (input: { context: typeof context }) => Promise<unknown>;
 const write = pushSyncData as unknown as (input: { data: unknown; context: typeof context }) => Promise<unknown>;
@@ -33,6 +34,7 @@ beforeEach(() => {
   maybeSingle.mockResolvedValue({ data: null, error: null });
   eq.mockReturnValue({ eq, maybeSingle });
   upsert.mockResolvedValue({ error: null });
+  rpc.mockResolvedValue({ data: null, error: null });
 });
 
 describe("server sync ownership", () => {
@@ -42,7 +44,8 @@ describe("server sync ownership", () => {
   });
   it("writes the verified owner, never a caller-supplied user_id", async () => {
     await write({ context, data: { expectedUserId: "owner-a", user_id: "owner-b", dashboard: { lesson: "math" } } });
-    expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ user_id: "owner-a", dashboard: { lesson: "math" } }));
+    expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ user_id: "owner-a" }));
+    expect(rpc).toHaveBeenCalledWith("write_dashboard_without_attendance", { payload: { lesson: "math" } });
   });
   it("writes evaluation entries only to the verified owner's private plan", async () => {
     const entries = [{ id: "2026-2-g4-korean-1", method: "관찰 평가", completed: true }];

@@ -49,6 +49,10 @@ export const attendanceSheets = createServerFn({ method: 'POST' })
       rows.forEach((r, index) => { if (r[0]) { if (ids.has(r[0])) throw { status: 409, retryAfter: 0 }; ids.set(r[0], index + 1); } });
       let last = rows.length + 1;
       for (const entry of entries) {
+        const existingRow = ids.get(entry.id);
+        const oldRow = existingRow ? rows[existingRow - 1] : undefined;
+        const remoteTime = name === '출결_기록' ? oldRow?.[14] : oldRow?.[6];
+        if (remoteTime && remoteTime > entry.updatedAt && JSON.stringify(oldRow) !== JSON.stringify(values(entry as never))) throw { status: 409, retryAfter: 0 };
         const row = ids.get(entry.id) ?? last++;
         ids.set(entry.id, row);
         changes.push({ range: `'${name}'!A${row}:${end}${row}`, values: [values(entry as never)] });

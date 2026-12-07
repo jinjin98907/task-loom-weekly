@@ -53,7 +53,9 @@ export function editAttendance(state: AttendanceState, date: string, classroom: 
       seen.add(record.id);
       if (!existing || JSON.stringify({ ...existing, updatedAt: '' }) !== JSON.stringify({ ...record, updatedAt: '' })) {
         record.updatedAt = now;
-        next.records = [...next.records.filter(r => r.id !== record.id), record]; enqueue(next, 'records', record.id, now);
+        const position = next.records.findIndex(r => r.id === record.id);
+        if (position < 0) next.records.push(record); else next.records[position] = record;
+        enqueue(next, 'records', record.id, now);
       }
     }
   }
@@ -65,6 +67,8 @@ export function editAttendance(state: AttendanceState, date: string, classroom: 
   return next;
 }
 export function mergeAttendance(local: AttendanceState, remote: AttendanceState, mode: 'merge' | 'replace'): { state: AttendanceState; conflicts: number } {
+  local = structuredClone(local);
+  remote = structuredClone(remote);
   let conflicts = 0;
   const merge = <T extends { id: string; updatedAt: string }>(a: T[], b: T[]): T[] => {
     const map = new Map(a.map(r => [r.id, r]));
