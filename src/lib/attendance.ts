@@ -7,6 +7,9 @@ export type Attendance = {
   tripReason: string;
   absentDocuments?: StudentDocuments[];
   tripDocuments?: StudentDocuments[];
+  absentRecordIds?: string[];
+  lateRecordIds?: string[];
+  tripRecordIds?: string[];
 };
 
 export const emptyAttendance = (): Attendance => ({
@@ -30,10 +33,13 @@ export const normalizeAttendance = (a: Partial<Attendance> | undefined): Attenda
   tripReason: str(a?.tripReason),
   ...(Array.isArray(a?.absentDocuments) ? { absentDocuments: a.absentDocuments.map(normalizeDocuments) } : {}),
   ...(Array.isArray(a?.tripDocuments) ? { tripDocuments: a.tripDocuments.map(normalizeDocuments) } : {}),
+  ...(Array.isArray(a?.absentRecordIds) ? { absentRecordIds: a.absentRecordIds.map(str) } : {}),
+  ...(Array.isArray(a?.lateRecordIds) ? { lateRecordIds: a.lateRecordIds.map(str) } : {}),
+  ...(Array.isArray(a?.tripRecordIds) ? { tripRecordIds: a.tripRecordIds.map(str) } : {}),
 });
 
 export type StudentDocuments = Partial<Record<"absenceForm" | "additional" | "application" | "report", boolean>>;
-export type StudentEntry = { name: string; reason: string; documents?: StudentDocuments };
+export type StudentEntry = { id?: string; name: string; reason: string; documents?: StudentDocuments };
 
 function normalizeDocuments(value: unknown): StudentDocuments {
   if (!value || typeof value !== "object") return {};
@@ -50,14 +56,15 @@ export type AttendanceKind = (typeof ATTENDANCE_KINDS)[number];
 
 export function attendanceEntries(value: Attendance, kind: AttendanceKind): StudentEntry[] {
   const documents = kind.documents ? value[kind.documents] : undefined;
-  return toEntries(value[kind.n], value[kind.r]).map((entry, i) => ({ ...entry, ...(documents?.[i] ? { documents: documents[i] } : {}) }));
+  const ids = value[`${kind.n}RecordIds`];
+  return toEntries(value[kind.n], value[kind.r]).map((entry, i) => ({ ...entry, ...(ids?.[i] ? { id: ids[i] } : {}), ...(documents?.[i] ? { documents: documents[i] } : {}) }));
 }
 
 export function setAttendanceEntries(value: Attendance, kind: AttendanceKind, entries: StudentEntry[]): Attendance {
   const clean = [...entries];
   while (clean.length && !clean.at(-1)?.name && !clean.at(-1)?.reason) clean.pop();
   const lines = fromEntries(clean);
-  return { ...value, [kind.n]: lines.names, [kind.r]: lines.reasons, ...(kind.documents ? { [kind.documents]: clean.map((entry) => normalizeDocuments(entry.documents)) } : {}) };
+  return { ...value, [kind.n]: lines.names, [kind.r]: lines.reasons, ...(clean.some(e => e.id) || value[`${kind.n}RecordIds`] ? { [`${kind.n}RecordIds`]: clean.map(e => e.id ?? "") } : {}), ...(kind.documents ? { [kind.documents]: clean.map((entry) => normalizeDocuments(entry.documents)) } : {}) };
 }
 
 export function documentSummary(entry: StudentEntry, kind: AttendanceKind): string {

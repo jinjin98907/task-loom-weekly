@@ -36,6 +36,13 @@
       "when": 1796642457255,
       "tag": "0004_add_progress_to_user_data",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796649662453,
+      "tag": "0005_exclude_attendance_from_dashboard_sync",
+      "breakpoints": true
     }
   ]
 }
