@@ -16,7 +16,7 @@ export const attendanceSheets = createServerFn({ method: 'POST' })
   // Only a verified account explicitly named by the file owner can use workspace credentials.
   const token = getRequest().headers.get('authorization')?.replace(/^Bearer /, '');
   const { data: account, error } = await context.supabase.auth.getUser(token);
-  if (error || !account.user || account.user.id !== data.owner || account.user.id !== context.userId || account.user.email?.toLowerCase() !== 'sysubet@naver.com' || !account.user.email_confirmed_at) {
+  if (error || !account.user || account.user.id !== data.owner || account.user.id !== context.userId || account.user.email?.toLowerCase() !== 'subet.jin@gmail.com' || !account.user.email_confirmed_at) {
     return { ok: false, status: 403, retryAfter: 0, error: '이 출결 파일은 지정된 인증 완료 계정만 사용할 수 있어요.' };
   }
   const key = process.env['GOOGLE_SHEETS_API_KEY'];

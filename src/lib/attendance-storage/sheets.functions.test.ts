@@ -12,7 +12,7 @@ const context = { userId: 'owner', supabase: { auth: { getUser } } };
 const call = attendanceSheets as unknown as (input: { data: unknown; context: typeof context }) => Promise<{ ok: boolean; status?: number; retryAfter?: number }>;
 beforeEach(() => {
  vi.clearAllMocks(); vi.stubGlobal('fetch', fetchMock); vi.stubEnv('GOOGLE_SHEETS_API_KEY', 'test-connection'); vi.stubEnv('LOVABLE_API_KEY', 'test-gateway');
- getUser.mockResolvedValue({ data: { user: { id: 'owner', email: 'sysubet@naver.com', email_confirmed_at: '2026-12-07' } }, error: null });
+ getUser.mockResolvedValue({ data: { user: { id: 'owner', email: 'subet.jin@gmail.com', email_confirmed_at: '2026-12-07' } }, error: null });
 });
 describe('approved Sheets access and changed-row backup', () => {
  it('rejects another signed-in user before touching Sheets', async () => {
