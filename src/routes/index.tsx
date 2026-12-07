@@ -238,18 +238,18 @@ function Dashboard() {
           <Row key={p} label={`${p + 1}교시`} cols={cols}>
             {days.map((d) => { const k = keyOf(d); const v = subjectFor(yCells, k, myClass, p, get(k).periods[p] ?? ""); const yc = yCells[cellKey(k, myClass, p)]; const det = get(k).details?.[p] ?? ""; const st = { ...styleFor(v, rules), ...(yc?.c ? { color: yc.c } : {}), ...(yc?.b ? { background: yc.b } : {}) }; const fit = subjectFit(v); return (
               <Cell key={k} today={k === todayKey}>
-                <div className="flex overflow-hidden rounded-lg border border-sky-mid/70">
+                <div className={`grid overflow-hidden rounded-lg border border-sky-mid/70 ${isMobile ? "grid-cols-1" : "grid-cols-2"}`}>
+                  <div className={`flex min-w-0 flex-col ${isMobile ? "border-b" : "border-r"} border-sky-mid/50`}>
                   <AutoTextarea
                     value={v}
                     onChange={(e) => editSubject(k, p, e.target.value)}
                     onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.blur(); } }}
                     placeholder="과목"
                     rows={fit.rows}
-                    style={{ flex: 1, color: st.color, background: st.background }}
-                    className={`min-w-0 resize-none overflow-hidden break-words border-r border-sky-mid/70 px-1 py-1 text-center font-semibold leading-tight outline-none focus:ring-2 focus:ring-inset focus:ring-ring ${fit.fontClass} ${st.background ? "" : "bg-sky-soft"} ${v ? "" : "text-muted-foreground"}`}
+                    style={{ color: st.color, background: st.background }}
+                    className={`w-full min-w-0 resize-none overflow-hidden break-words border-b border-sky-mid/70 px-1 py-1 text-center font-semibold leading-tight outline-none focus:ring-2 focus:ring-inset focus:ring-ring ${fit.fontClass} ${st.background ? "" : "bg-sky-soft"} ${v ? "" : "text-muted-foreground"}`}
                   />
-                  <div style={{ flex: 5 }} className={`grid min-w-0 ${isMobile ? "grid-cols-1" : "grid-cols-2"}`}>
-                  <div className={`min-w-0 bg-sky-soft/40 px-1.5 py-1 ${isMobile ? "border-b" : "border-r"} border-sky-mid/50`}>
+                  <div className="min-w-0 flex-1 bg-sky-soft/40 px-1.5 py-1">
                     {isEvaluationSubject(v) ? (() => { const cur = get(k).evals?.[p] ?? ""; return (
                       <EvaluationCell entries={evalEntries} selectedId={cur}
                         onSelect={(id) => update(k, (x) => { const ev = [...(x.evals ?? ["", "", "", "", "", ""])]; const prev = evalEntries.find((e) => e.id === ev[p]); ev[p] = id; const ds = [...(x.details ?? ["", "", "", "", "", ""])]; ds[p] = applyEvaluationMemo(ds[p] ?? "", prev, evalEntries.find((e) => e.id === id)); return { ...x, evals: ev, details: ds }; })}
@@ -260,6 +260,7 @@ function Dashboard() {
                         onToggleSkip={() => updateProgress((o) => toggleSkip(o, sk, subj))} />
                     ); })()}
                   </div>
+                  </div>
                   <AutoTextarea
                     value={det}
                     rows={Math.max(1, det.split("\n").length)}
@@ -267,7 +268,6 @@ function Dashboard() {
                     placeholder="수업 내용·준비물·메모"
                     className="min-w-0 resize-none overflow-hidden bg-card px-1.5 py-1 text-xs leading-snug text-foreground outline-none placeholder:text-muted-foreground/60 focus:ring-2 focus:ring-inset focus:ring-ring"
                   />
-                  </div>
                 </div>
               </Cell>
             ); })}
