@@ -11,6 +11,8 @@ export const Route = createFileRoute("/progress")({
       { name: "description", content: "교과별 연간지도계획을 등록하고 주간 대시보드 시간표에 수업 진도를 연결해요." },
       { property: "og:title", content: "진도표 관리" },
       { property: "og:description", content: "연간지도계획 PDF를 올려 차시 목록을 등록하고 수정하세요." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: ProgressPage,

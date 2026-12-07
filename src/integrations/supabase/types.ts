@@ -14,6 +14,25 @@ export type Database = {
   }
   public: {
     Tables: {
+      attendance_sheet_locks: {
+        Row: {
+          expires_at: string
+          lock_token: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          expires_at: string
+          lock_token: string
+          user_id: string
+        }
+        Update: {
+          expires_at?: string
+          lock_token?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       evaluation_plans: {
         Row: {
           entries: NonNullable<Json>
@@ -112,6 +131,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      acquire_attendance_sheet_lock: {
+        Args: { token: string }
+        Returns: boolean
+      }
       dashboard_without_attendance: { Args: { input: Json }; Returns: Json }
       has_role: {
         Args: {
@@ -123,6 +146,10 @@ export type Database = {
       read_dashboard_without_attendance: {
         Args: Record<PropertyKey, never>
         Returns: Json
+      }
+      release_attendance_sheet_lock: {
+        Args: { token: string }
+        Returns: undefined
       }
       write_dashboard_without_attendance: {
         Args: { payload: Json }

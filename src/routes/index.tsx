@@ -145,7 +145,9 @@ function Dashboard() {
         <div className="flex flex-wrap items-center gap-2">
           <NavBtn onClick={async () => {
             const attendance = attendanceStorage.owner ? await readAttendanceState(attendanceStorage.owner) : undefined;
-            const blob = new Blob([JSON.stringify({ ...buildFullBackup(localStorage), ...(attendance ? { attendance } : {}) }, null, 2)], { type: "application/json" });
+            const backup = buildFullBackup(localStorage);
+            if (!attendanceStorage.owner) backup.dashboard = stripAttendance(backup.dashboard);
+            const blob = new Blob([JSON.stringify({ ...backup, ...(attendance ? { attendance } : {}) }, null, 2)], { type: "application/json" });
             const url = URL.createObjectURL(blob);
             const a = document.createElement("a");
             a.href = url; a.download = `우리반-통합-백업-${keyOf(new Date())}.json`;
@@ -164,7 +166,7 @@ function Dashboard() {
                 if (!confirm("현재 데이터를 백업 파일 내용으로 바꿀까요?")) return;
                 if (data.attendance) {
                   if (!attendanceStorage.owner) { alert("출결 자료를 복원하려면 먼저 로그인해 주세요."); return; }
-                  await attendanceStorage.restore(data.attendance, "replace");
+                  await attendanceStorage.restore(data.attendance, "replace", true);
                 }
                 if (parsed.dashboard && attendanceStorage.owner) {
                   const legacy = JSON.parse(parsed.dashboard) as Record<string, { attendance?: unknown }>;

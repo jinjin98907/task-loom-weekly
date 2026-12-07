@@ -3,11 +3,11 @@ import { useServerFn } from '@tanstack/react-start';
 import { useAccount } from './CloudSync';
 import { attendanceSheets } from '@/lib/attendance-storage/sheets.functions';
 import { readAttendanceState, mutateAttendanceState } from '@/lib/attendance-storage/db';
-import { attendanceDays, editAttendance, emptyState, mergeAttendance, enqueue, type AttendanceState } from '@/lib/attendance-storage/model';
+import { attendanceDays, editAttendance, emptyState, mergeAttendance, enqueue, acknowledgeBackup, requeueArchiveRestore, type AttendanceState } from '@/lib/attendance-storage/model';
 import { normalizeAttendance, type Attendance } from '@/lib/attendance';
 
 export type BackupStatus = '백업 완료' | '백업 중' | '백업 대기' | '백업 실패' | '구글 스프레드시트 연결 안 됨';
-type Value = { state: AttendanceState; loaded: boolean; owner: string | null; status: BackupStatus; error: string; save: (date: string, classroom: string, value: Attendance) => Promise<void>; backup: () => Promise<boolean>; preview: () => Promise<AttendanceState | null>; restore: (remote: AttendanceState, mode: 'merge' | 'replace') => Promise<void>; importLegacy: (days: Record<string, { attendance?: unknown }>, classroom: string) => Promise<void> };
+type Value = { state: AttendanceState; loaded: boolean; owner: string | null; status: BackupStatus; error: string; save: (date: string, classroom: string, value: Attendance) => Promise<void>; backup: () => Promise<boolean>; preview: () => Promise<AttendanceState | null>; restore: (remote: AttendanceState, mode: 'merge' | 'replace', markDirty?: boolean) => Promise<void>; importLegacy: (days: Record<string, { attendance?: unknown }>, classroom: string) => Promise<void> };
 const Context = createContext<Value | null>(null);
 export function useAttendanceStorage() { const value = useContext(Context); if (!value) throw new Error('출결 저장소를 열지 못했어요.'); return value; }
 export function AttendanceProvider({ children }: { children: ReactNode }) {
@@ -21,7 +21,7 @@ export function AttendanceProvider({ children }: { children: ReactNode }) {
  const blocked = useRef(false);
  const retryAt = useRef(0);
  const backoff = useRef(60);
- const running = useRef<Promise<boolean> | null>(null);
+ const running = useRef<{ owner: string; promise: Promise<boolean> } | null>(null);
  const editRevision = useRef(0);
  const sheets = useServerFn(attendanceSheets);
  const state = stored.owner === owner ? stored.state : emptyState();
@@ -44,8 +44,8 @@ export function AttendanceProvider({ children }: { children: ReactNode }) {
    return () => { active = false; channel?.close(); window.removeEventListener('focus', onFocus); };
  }, [owner, loading]);
  const backup = (): Promise<boolean> => {
-   if (running.current) return running.current;
    if (!owner) return Promise.resolve(false);
+   if (running.current?.owner === owner) return running.current.promise;
    const id = owner;
    const run = async () => {
      if (!navigator.onLine) { setStatus('백업 대기'); return false; }
@@ -65,13 +65,13 @@ export function AttendanceProvider({ children }: { children: ReactNode }) {
          backoff.current = Math.min(backoff.current * 2, 3600);
          return false;
        }
-       const next = await mutateAttendanceState(id, latest => ({ ...latest, pending: latest.pending.filter(p => !batch.some(b => b.table === p.table && b.id === p.id && b.updatedAt === p.updatedAt)), lastBackup: result.at }));
+       const next = await mutateAttendanceState(id, latest => acknowledgeBackup(latest, batch, result.at));
        notify(id, next); setStatus(next.pending.length ? '백업 대기' : '백업 완료'); blocked.current = false; retryAt.current = 0; backoff.current = 60;
        return next.pending.length === 0;
      } catch { if (liveOwner.current === id) { setError('구글 백업을 완료하지 못했어요. 기기 저장 자료는 유지돼요.'); setStatus('백업 실패'); retryAt.current = Date.now() + backoff.current * 1000; backoff.current = Math.min(backoff.current * 2, 3600); } return false; }
    };
    const locked = async () => navigator.locks ? navigator.locks.request(`attendance-backup:${id}`, run) : run();
-   const promise = locked().finally(() => { running.current = null; }); running.current = promise; return promise;
+   const promise = locked().finally(() => { if (running.current?.promise === promise) running.current = null; }); running.current = { owner: id, promise }; return promise;
  };
  const backupRef = useRef(backup); backupRef.current = backup;
  useEffect(() => {
@@ -106,12 +106,24 @@ export function AttendanceProvider({ children }: { children: ReactNode }) {
      return result.state;
    } catch { setError('구글 스프레드시트에서 복원 자료를 읽지 못했어요.'); return null; }
  };
- const restore: Value['restore'] = async (remote, mode) => {
+ const restore: Value['restore'] = async (remote, mode, markDirty = false) => {
    if (!owner) return;
    const id = owner;
    try {
      const next = await mutateAttendanceState(id, current => {
-       const merged = mergeAttendance(current, remote, mode).state;
+       let merged = mergeAttendance(current, remote, mode).state;
+       if (mode === 'merge') {
+         for (const record of merged.records.filter(r => r.deleted)) {
+           const backup = remote.records.find(r => r.id === record.id && !r.deleted);
+           if (backup && backup.updatedAt > record.updatedAt) {
+             record.updatedAt = new Date(Math.max(Date.now(), new Date(backup.updatedAt).getTime() + 1)).toISOString();
+             enqueue(merged, 'records', record.id, record.updatedAt);
+           }
+         }
+       }
+       if (markDirty) {
+         merged = requeueArchiveRestore(merged, current, remote, new Date().toISOString());
+       }
        if (mode === 'replace') {
          // Replacing local data must not silently discard queued edits or resurrect deleted cloud rows.
          const now = new Date().toISOString();

@@ -22,10 +22,13 @@ export const attendanceSheets = createServerFn({ method: 'POST' })
   const key = process.env['GOOGLE_SHEETS_API_KEY'];
   const lovableKey = process.env['LOVABLE_API_KEY'];
   if (!key || !lovableKey) return { ok: false, status: 503, retryAfter: 0, error: '구글 스프레드시트 연결 안 됨' };
+  const lockToken = crypto.randomUUID();
+  const { data: acquired, error: lockError } = await context.supabase.rpc('acquire_attendance_sheet_lock', { token: lockToken });
+  if (lockError || !acquired) return { ok: false, status: 429, retryAfter: 60, error: '다른 기기의 백업이 진행 중이에요. 잠시 후 자동으로 다시 백업합니다.' };
   const headers = { Authorization: `Bearer ${lovableKey}`, 'X-Connection-Api-Key': key, 'Content-Type': 'application/json' };
   const base = `https://connector-gateway.lovable.dev/google_sheets/v4/spreadsheets/${SPREADSHEET_ID}`;
   async function call(path: string, body?: unknown) {
-    const response = await fetch(base + path, { method: body ? 'POST' : 'GET', headers, ...(body ? { body: JSON.stringify(body) } : {}) });
+    const response = await fetch(base + path, { method: body ? 'POST' : 'GET', headers, signal: AbortSignal.timeout(60_000), ...(body ? { body: JSON.stringify(body) } : {}) });
     if (!response.ok) {
       // Never log provider bodies: they can echo student data or request contents.
       const retryAfter = Number(response.headers.get('Retry-After')) || (response.status >= 500 ? 60 : 0);
@@ -46,7 +49,7 @@ export const attendanceSheets = createServerFn({ method: 'POST' })
     const changes: { range: string; values: string[][] }[] = [];
     const upsert = (rows: string[][], entries: (Student | RecordEntry)[], name: string, end: string, values: (entry: never) => string[]) => {
       const ids = new Map<string, number>();
-      rows.forEach((r, index) => { if (r[0]) { if (ids.has(r[0])) throw { status: 409, retryAfter: 0 }; ids.set(r[0], index + 1); } });
+      rows.forEach((r, index) => { if (index > 0 && r[0]) { if (ids.has(r[0])) throw { status: 409, retryAfter: 0 }; ids.set(r[0], index + 1); } });
       let last = rows.length + 1;
       for (const entry of entries) {
         const existingRow = ids.get(entry.id);
@@ -60,11 +63,26 @@ export const attendanceSheets = createServerFn({ method: 'POST' })
     };
     upsert(students, data.students as Student[], '출결_학생명단', 'G', studentValues);
     upsert(records, data.records as RecordEntry[], '출결_기록', 'U', recordValues);
+    const requiredRows = Math.max(1, ...changes.map(change => Number(change.range.match(/!A(\d+)/)?.[1]) || 1));
+    if (requiredRows > 1000) {
+      const metadata = await call('?fields=sheets.properties') as { sheets?: { properties?: { sheetId: number; title: string; gridProperties?: { rowCount?: number } } }[] };
+      const requests = [];
+      for (const name of ['출결_학생명단', '출결_기록']) {
+        const lastRow = Math.max(1, ...changes.filter(c => c.range.startsWith(`'${name}'!`)).map(c => Number(c.range.match(/!A(\d+)/)?.[1]) || 1));
+        const sheet = metadata.sheets?.find(s => s.properties?.title === name)?.properties;
+        if (!sheet) throw { status: 409, retryAfter: 0 };
+        const capacity = sheet.gridProperties?.rowCount ?? 0;
+        if (lastRow > capacity) requests.push({ appendDimension: { sheetId: sheet.sheetId, dimension: 'ROWS', length: Math.max(1000, lastRow - capacity) } });
+      }
+      if (requests.length) await call(':batchUpdate', { requests });
+    }
     if (changes.length) await call('/values:batchUpdate', { valueInputOption: 'RAW', data: changes });
     return { ok: true, state: null, at: new Date().toISOString() };
   } catch (failure) {
     const value = failure as { status?: number; retryAfter?: number };
     const status = value.status ?? 503;
     return { ok: false, status, retryAfter: value.retryAfter ?? 60, error: `구글 백업 실패 (${status}). 기기에 저장된 자료는 유지돼요.` };
+  } finally {
+    await context.supabase.rpc('release_attendance_sheet_lock', { token: lockToken });
   }
  });

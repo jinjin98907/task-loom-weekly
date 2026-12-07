@@ -1,9 +1,16 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
-import { readAttendanceState, mutateAttendanceState, attendanceDatabase } from './db';
+import { readAttendanceState, mutateAttendanceState, attendanceDatabase, readAttendanceHistory, writeAttendanceHistory } from './db';
 import { editAttendance } from './model';
 import { emptyAttendance } from '../attendance';
 describe('IndexedDB persistence', () => {
+ it('keeps attendance-containing history in owner-isolated IndexedDB across reopen', async () => {
+  const snapshots = [{ at: 1000, state: { attendance: '기록' } }];
+  await writeAttendanceHistory('history-owner', snapshots);
+  (await attendanceDatabase()).close();
+  expect(await readAttendanceHistory('history-owner')).toEqual(snapshots);
+  expect(await readAttendanceHistory('other-history-owner')).toBeUndefined();
+ });
  it('persists attendance plus outbox across database close and reopen', async () => {
   let seq = 0;
   await mutateAttendanceState('owner-a', state => editAttendance(state, '2026-12-07', '1', { ...emptyAttendance(), absent: '오프라인학생', absentReason: '감기' }, '2026-12-07T13:00:00Z', () => `db-${++seq}`));

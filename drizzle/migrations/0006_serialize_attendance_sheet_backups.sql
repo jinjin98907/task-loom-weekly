@@ -1,0 +1,11 @@
+CREATE TABLE public.attendance_sheet_locks (user_id uuid PRIMARY KEY, lock_token uuid NOT NULL, expires_at timestamptz NOT NULL);
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.attendance_sheet_locks TO authenticated;
+GRANT ALL ON public.attendance_sheet_locks TO service_role;
+ALTER TABLE public.attendance_sheet_locks ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Own backup lock" ON public.attendance_sheet_locks FOR ALL TO authenticated USING (user_id = auth.uid()) WITH CHECK (user_id = auth.uid());
+CREATE FUNCTION public.acquire_attendance_sheet_lock(token uuid) RETURNS boolean LANGUAGE plpgsql SECURITY INVOKER SET search_path = public AS $$ DECLARE acquired uuid; BEGIN IF auth.uid() IS NULL THEN RETURN false; END IF; INSERT INTO public.attendance_sheet_locks(user_id, lock_token, expires_at) VALUES(auth.uid(), token, now() + interval '5 minutes') ON CONFLICT(user_id) DO UPDATE SET lock_token = EXCLUDED.lock_token, expires_at = EXCLUDED.expires_at WHERE attendance_sheet_locks.expires_at < now() RETURNING lock_token INTO acquired; RETURN acquired = token; END $$;
+REVOKE ALL ON FUNCTION public.acquire_attendance_sheet_lock(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.acquire_attendance_sheet_lock(uuid) TO authenticated, service_role;
+CREATE FUNCTION public.release_attendance_sheet_lock(token uuid) RETURNS void LANGUAGE sql SECURITY INVOKER SET search_path = public AS $$ DELETE FROM public.attendance_sheet_locks WHERE user_id = auth.uid() AND lock_token = token $$;
+REVOKE ALL ON FUNCTION public.release_attendance_sheet_lock(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.release_attendance_sheet_lock(uuid) TO authenticated, service_role;

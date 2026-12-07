@@ -4,10 +4,10 @@ import { useAttendanceStorage } from './AttendanceProvider';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from './ui/dialog';
 import { CloudUpload, Download, ExternalLink, RefreshCw } from 'lucide-react';
-import { SPREADSHEET_ID, attendanceDays, mergeAttendance, type AttendanceState } from '@/lib/attendance-storage/model';
+import { SPREADSHEET_ID, combineLegacyAttendance, mergeAttendance, type AttendanceState } from '@/lib/attendance-storage/model';
 import { readAttendanceState } from '@/lib/attendance-storage/db';
 import { readLegacyAttendance, deleteLegacyAttendance } from '@/lib/attendance-storage/migration.functions';
-import { ATTENDANCE_KINDS, attendanceEntries, type Attendance } from '@/lib/attendance';
+import { ATTENDANCE_KINDS, attendanceEntries } from '@/lib/attendance';
 import { MY_CLASS_KEY, normalizeClass } from '@/lib/class-sync';
 
 export function AttendanceBackupPanel() {
@@ -29,12 +29,14 @@ export function AttendanceBackupPanel() {
      let local: Record<string, { attendance?: unknown }> = {};
      try { local = JSON.parse(localStorage.getItem('teacher-dashboard-v1') || '{}'); } catch { /* retain source */ }
      const legacy = await getLegacy({ data: { confirmed: true } });
-     const days = { ...legacy.days, ...Object.fromEntries(Object.entries(local).filter(([, d]) => d?.attendance)) };
+     const combined = combineLegacyAttendance(legacy.days, local);
+     if (combined.conflicts && !confirm(`기기와 클라우드에서 같은 학생의 내용이 다른 기록 ${combined.conflicts}건을 찾았어요. 어느 쪽도 누락하지 않도록 두 내용을 모두 보존하여 이전할까요?`)) return;
+     const days = combined.days;
      const classroom = String(normalizeClass(localStorage.getItem(MY_CLASS_KEY)) + 1);
      await storage.importLegacy(days, classroom);
      setFingerprint(legacy.fingerprint);
      const saved = await readAttendanceState(storage.owner);
-     const expected = Object.entries(days).flatMap(([date, d]) => ATTENDANCE_KINDS.flatMap(k => attendanceEntries(d.attendance as Attendance, k).filter(e => e.name || e.reason).map(e => ({ date, kind: k.n, name: e.name, reason: e.reason, documents: e.documents ?? {} }))));
+     const expected = Object.entries(days).flatMap(([date, d]) => ATTENDANCE_KINDS.flatMap(k => attendanceEntries(d.attendance, k).filter(e => e.name || e.reason).map(e => ({ date, kind: k.n, name: e.name, reason: e.reason, documents: e.documents ?? {} }))));
      const localVerified = expected.every(e => saved.records.some(r => !r.deleted && r.classroom === classroom && r.date === e.date && r.kind === e.kind && r.name === e.name && r.reason === e.reason && JSON.stringify(r.documents) === JSON.stringify(e.documents)));
      const success = await storage.backup();
      const backed = success ? await storage.preview() : null;

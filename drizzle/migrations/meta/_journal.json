@@ -43,6 +43,13 @@
       "when": 1796649662453,
       "tag": "0005_exclude_attendance_from_dashboard_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796650705538,
+      "tag": "0006_serialize_attendance_sheet_backups",
+      "breakpoints": true
     }
   ]
 }

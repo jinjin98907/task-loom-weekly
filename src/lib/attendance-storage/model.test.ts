@@ -1,10 +1,37 @@
 import { describe, expect, it } from 'vitest';
-import { attendanceDays, editAttendance, emptyState, mergeAttendance, recordValues, stateFromRows, stripAttendance, studentValues } from './model';
+import { attendanceDays, editAttendance, emptyState, mergeAttendance, recordValues, stateFromRows, stripAttendance, studentValues, enqueue, acknowledgeBackup, combineLegacyAttendance, requeueArchiveRestore } from './model';
 import { ATTENDANCE_KINDS, attendanceEntries, emptyAttendance, setAttendanceEntries } from '../attendance';
 let seq = 0; const id = () => `id-${++seq}`;
 const now = '2026-12-07T13:00:00.000Z', later = '2026-12-07T14:00:00.000Z';
 const make = () => editAttendance(emptyState(), '2026-12-07', '1', { ...emptyAttendance(), absent: '시험학생1\n시험학생2', absentReason: '감기\n독감', absentDocuments: [{ absenceForm: true }, { additional: true }] }, now, id);
 describe('local attendance rules', () => {
+ it('deduplicates restored record IDs using the latest modification time in replace mode', () => {
+  const remote = make(); const record = remote.records[0]; if (!record) throw new Error('missing record');
+  remote.records.push({ ...record, reason: '최신사유', updatedAt: later });
+  const result = mergeAttendance(emptyState(), remote, 'replace');
+  expect(result.state.records).toHaveLength(2);
+  expect(result.state.records.find(r => r.id === record.id)?.reason).toBe('최신사유');
+  expect(result.conflicts).toBe(1);
+ });
+ it('keeps an unbacked roster queued when restoring an otherwise identical JSON archive', () => {
+  const current = make();
+  const archive = { ...structuredClone(current), pending: [] };
+  const restored = requeueArchiveRestore(mergeAttendance(current, archive, 'replace').state, current, archive, later);
+  expect(restored.pending.filter(p => p.table === 'students')).toHaveLength(2);
+  expect(restored.pending.filter(p => p.table === 'records')).toHaveLength(2);
+ });
+ it('does not acknowledge a newer edit made during backup even within the same millisecond', () => {
+  const state = emptyState(); enqueue(state, 'records', 'r1', now); const batch = structuredClone(state.pending);
+  enqueue(state, 'records', 'r1', now);
+  expect(acknowledgeBackup(state, batch, later).pending).toHaveLength(1);
+ });
+ it('retains distinct legacy versions while deduplicating exact local/cloud copies', () => {
+  const cloud = { '2026-12-07': { attendance: { ...emptyAttendance(), absent: '시험학생', absentReason: '감기' } } };
+  const local = { '2026-12-07': { attendance: { ...emptyAttendance(), absent: '시험학생', absentReason: '치료' } } };
+  expect(combineLegacyAttendance(cloud, cloud).days['2026-12-07']?.attendance.absent).toBe('시험학생');
+  expect(combineLegacyAttendance(cloud, local).conflicts).toBe(1);
+  expect(combineLegacyAttendance(cloud, local).days['2026-12-07']?.attendance.absentReason).toBe('감기\n치료');
+ });
  it('keeps one record per ID after repeated edits and deduplicates pending changes', () => {
   const state = make(); const value = attendanceDays(state)['2026-12-07']?.attendance;
   if (!value) throw new Error('missing attendance');
@@ -29,7 +56,7 @@ describe('local attendance rules', () => {
   const corrected = next.students.find(s => s.name === '이름수정');
   expect(corrected?.id).toBe(state.students[0]?.id);
   expect(next.students).toHaveLength(2);
-  expect(next.pending).toContainEqual({ table: 'students', id: corrected?.id, updatedAt: later });
+  expect(next.pending).toContainEqual(expect.objectContaining({ table: 'students', id: corrected?.id, updatedAt: later }));
  });
  it('round trips names reasons all document flags and tombstones through Sheets rows', () => {
   const state = make();

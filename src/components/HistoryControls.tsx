@@ -1,24 +1,30 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   addSnapshot, changedAreas, readState, recordChange, redoStep, sameState, snapshotKey, undoStep,
-  HISTORY_KEYS, type DataState, type Snapshot, type UndoStacks,
+  HISTORY_KEYS, ATTENDANCE_HISTORY_KEY, type DataState, type Snapshot, type UndoStacks,
 } from "@/lib/history";
 import { OWNER_KEY } from "@/lib/cloud-local-owner";
+import { useAttendanceStorage } from './AttendanceProvider';
+import { readAttendanceHistory, writeAttendanceHistory } from '@/lib/attendance-storage/db';
+import type { AttendanceState } from '@/lib/attendance-storage/model';
 
 const ownerOf = () => localStorage.getItem(OWNER_KEY) || "guest";
 
-function loadSnapshots(owner: string): Snapshot[] {
-  try { const v = JSON.parse(localStorage.getItem(snapshotKey(owner)) || "[]"); return Array.isArray(v) ? v : []; } catch { return []; }
+async function loadSnapshots(owner: string): Promise<Snapshot[]> {
+  try {
+    const saved = await readAttendanceHistory(owner);
+    if (saved) return saved;
+    const legacy = JSON.parse(localStorage.getItem(snapshotKey(owner)) || "[]") as unknown;
+    return Array.isArray(legacy) ? legacy as Snapshot[] : [];
+  } catch { return []; }
 }
-function saveSnapshots(owner: string, list: Snapshot[]) {
-  let l = list;
-  while (l.length) {
-    try { localStorage.setItem(snapshotKey(owner), JSON.stringify(l)); return; } catch { l = l.slice(0, -1); }
-  }
+async function saveSnapshots(owner: string, list: Snapshot[]) {
+  try { await writeAttendanceHistory(owner, list); localStorage.removeItem(snapshotKey(owner)); } catch { /* retain any existing legacy history */ }
 }
 
 function applyState(target: DataState) {
   for (const key of HISTORY_KEYS) {
+    if (key === ATTENDANCE_HISTORY_KEY) continue;
     const old = localStorage.getItem(key);
     const v = target[key] ?? null;
     if (old === v) continue;
@@ -37,6 +43,16 @@ const fmt = (t: number) => {
 };
 
 export function HistoryControls() {
+  const attendance = useAttendanceStorage();
+  const attendanceRef = useRef(attendance); attendanceRef.current = attendance;
+  const ready = useRef(false);
+  const applying = useRef(false);
+  const currentState = () => readState(localStorage, attendanceRef.current.owner && attendanceRef.current.loaded ? attendanceRef.current.state : undefined);
+  const apply = async (target: DataState) => {
+    const data = target[ATTENDANCE_HISTORY_KEY];
+    if (data && attendanceRef.current.owner) await attendanceRef.current.restore(JSON.parse(data) as AttendanceState, 'replace', true);
+    applyState(target);
+  };
   const last = useRef<DataState | null>(null);
   const owner = useRef("guest");
   const stacks = useRef<UndoStacks>({ undo: [], redo: [], lastPushAt: 0 });
@@ -48,35 +64,45 @@ export function HistoryControls() {
 
   useEffect(() => {
     owner.current = ownerOf();
-    last.current = readState(localStorage);
-    const l = addSnapshot(loadSnapshots(owner.current), last.current, Date.now());
-    saveSnapshots(owner.current, l);
-    const tick = () => {
-      const cur = readState(localStorage);
+    last.current = currentState();
+    let active = true;
+    let ticking = false;
+    const tick = async () => {
+      if (ticking || applying.current) return;
+      ticking = true;
+      const cur = currentState();
       const o = ownerOf();
-      if (o !== owner.current) {
+      if (o !== owner.current || ready.current !== attendanceRef.current.loaded) {
         // 계정이 바뀌면 다른 계정의 기록이 섞이지 않도록 초기화
         owner.current = o; last.current = cur;
+        ready.current = attendanceRef.current.loaded;
         stacks.current = { undo: [], redo: [], lastPushAt: 0 }; sync();
-        return;
+        const baseline = await loadSnapshots(o);
+        if (active && o === ownerOf()) await saveSnapshots(o, addSnapshot(baseline, cur, Date.now()));
+        ticking = false; return;
       }
       if (last.current && !sameState(cur, last.current)) {
         stacks.current = recordChange(stacks.current, last.current, Date.now()); sync();
         last.current = cur;
-        saveSnapshots(o, addSnapshot(loadSnapshots(o), cur, Date.now()));
+        const list = await loadSnapshots(o);
+        if (active && o === ownerOf()) await saveSnapshots(o, addSnapshot(list, cur, Date.now()));
       }
+      ticking = false;
     };
     const id = setInterval(tick, 700);
-    return () => clearInterval(id);
+    return () => { active = false; clearInterval(id); };
   }, []);
 
-  const go = useCallback((dir: "undo" | "redo") => {
-    const cur = readState(localStorage);
+  const go = useCallback(async (dir: "undo" | "redo") => {
+    if (applying.current) return;
+    const cur = currentState();
     const res = dir === "undo" ? undoStep(stacks.current, cur) : redoStep(stacks.current, cur);
     if (!res) return;
     stacks.current = res.stacks;
-    applyState(res.target);
-    last.current = readState(localStorage);
+    applying.current = true;
+    await apply(res.target);
+    last.current = res.target;
+    applying.current = false;
     sync();
   }, []);
 
@@ -93,14 +119,16 @@ export function HistoryControls() {
     return () => window.removeEventListener("keydown", onKey);
   }, [go]);
 
-  const openList = () => { setSnaps(loadSnapshots(owner.current)); setOpen(true); };
-  const restore = (s: Snapshot) => {
+  const openList = async () => { setSnaps(await loadSnapshots(owner.current)); setOpen(true); };
+  const restore = async (s: Snapshot) => {
     if (!confirm(`${fmt(s.at)} 상태로 되돌릴까요?\n지금 상태도 버전 기록에 남아서 다시 돌아올 수 있어요.`)) return;
-    const cur = readState(localStorage);
-    saveSnapshots(owner.current, addSnapshot(loadSnapshots(owner.current), cur, Date.now(), true));
+    const cur = currentState();
+    await saveSnapshots(owner.current, addSnapshot(await loadSnapshots(owner.current), cur, Date.now(), true));
     stacks.current = recordChange({ ...stacks.current, lastPushAt: 0 }, cur, Date.now());
-    applyState(s.state);
-    last.current = readState(localStorage);
+    applying.current = true;
+    await apply(s.state);
+    last.current = s.state;
+    applying.current = false;
     sync(); setOpen(false);
   };
 

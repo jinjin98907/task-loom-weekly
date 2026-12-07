@@ -24,7 +24,7 @@ export const deleteLegacyAttendance = createServerFn({ method: 'POST' })
  .handler(async ({ data, context }) => {
   const { data: row, error } = await context.supabase.from('user_data').select('dashboard').eq('user_id', context.userId).maybeSingle();
   if (error || JSON.stringify(row?.dashboard ?? {}) !== data.fingerprint) throw new Error('이전 자료가 변경되었어요. 다시 이전 및 백업을 확인해 주세요.');
-  const { error: updateError } = await context.supabase.from('user_data').update({ dashboard: stripAttendance(row?.dashboard) as NonNullable<Json> }).eq('user_id', context.userId);
-  if (updateError) throw new Error('기존 출결 삭제에 실패했어요.');
+  const { data: changed, error: updateError } = await context.supabase.from('user_data').update({ dashboard: stripAttendance(row?.dashboard) as NonNullable<Json> }).eq('user_id', context.userId).filter('dashboard', 'eq', JSON.stringify(row?.dashboard ?? {})).select('user_id');
+  if (updateError || !changed?.length) throw new Error('원본이 변경되었거나 기존 출결을 삭제할 수 없어요. 다시 이전 및 백업을 확인해 주세요.');
   return { ok: true };
  });

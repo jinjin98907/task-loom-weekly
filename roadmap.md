@@ -1,10 +1,10 @@
 # Tasks
 
-- [ ] Move attendance to authenticated owner-isolated IndexedDB, preserving legacy input, documents, reports and backup/history flows.
-- [ ] Back up changed attendance/student records by ID to existing Google Sheets tabs with durable outbox, deletion markers, batched writes and reconnect retry. Approved spreadsheet: existing “출결 정리”; connection and read access verified. Corrected approved account: subet.jin@gmail.com (existing account verified); supersedes the earlier email.
-- [ ] Add backup status/manual backup and confirmed preview/merge/replace restore, including new-device prompt and conflict confirmation.
-- [ ] Exclude attendance from ordinary cloud sync without overwriting legacy cloud attendance; offer confirmed one-time migration, count verification and separately approved deletion only after local plus Sheets backup succeeds.
-- [ ] Verify real signed-in/offline/reconnect/edit/delete/restore flows and privacy protections while keeping all non-attendance functionality unchanged.
+- [x] Move attendance to authenticated owner-isolated IndexedDB, preserving legacy input, documents, reports and backup/history flows.
+- [x] Back up changed attendance/student records by ID to existing Google Sheets tabs with durable versioned outbox, deletion markers, batched writes, cross-device locking and reconnect retry. Approved spreadsheet: existing “출결 정리”; corrected approved account: subet.jin@gmail.com.
+- [x] Add backup status/manual backup and confirmed preview/merge/replace restore, including new-device prompt and conflict confirmation.
+- [x] Exclude attendance from ordinary cloud sync without overwriting legacy cloud attendance; offer confirmed one-time migration, count verification and separately approved deletion only after local plus Sheets backup succeeds. Original user data was intentionally not migrated or deleted without the UI confirmations.
+- [x] Verify real approved-account input/reload/offline/reconnect/Sheets backup/fresh-browser restore/delete/undo/redo/JSON restore flows, owner-denial and cloud exclusion. Test-only Sheets rows cleaned up. All 140 existing/new tests passed, followed by 41 relevant tests after final capacity/deduplication changes.
 
 - [x] Add per-student attendance document submission checkboxes and report status, preserving existing records and backup/sync.
 - [x] Test attendance document rules and verify input, reload, and period report on desktop/mobile.
