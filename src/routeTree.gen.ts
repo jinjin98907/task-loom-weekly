@@ -16,6 +16,7 @@ import { Route as CalendarRouteImport } from './routes/calendar'
 import { Route as EvaluationRouteImport } from './routes/evaluation'
 import { Route as MemoRouteImport } from './routes/memo'
 import { Route as MemoFullRouteImport } from './routes/memo-full'
+import { Route as ProgressRouteImport } from './routes/progress'
 import { Route as YearlyRouteImport } from './routes/yearly'
 
 const IndexRoute = IndexRouteImport.update({
@@ -53,6 +54,11 @@ const MemoFullRoute = MemoFullRouteImport.update({
   path: '/memo-full',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProgressRoute = ProgressRouteImport.update({
+  id: '/progress',
+  path: '/progress',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const YearlyRoute = YearlyRouteImport.update({
   id: '/yearly',
   path: '/yearly',
@@ -67,6 +73,7 @@ export interface FileRoutesByFullPath {
   '/evaluation': typeof EvaluationRoute
   '/memo': typeof MemoRoute
   '/memo-full': typeof MemoFullRoute
+  '/progress': typeof ProgressRoute
   '/yearly': typeof YearlyRoute
 }
 export interface FileRoutesByTo {
@@ -77,6 +84,7 @@ export interface FileRoutesByTo {
   '/evaluation': typeof EvaluationRoute
   '/memo': typeof MemoRoute
   '/memo-full': typeof MemoFullRoute
+  '/progress': typeof ProgressRoute
   '/yearly': typeof YearlyRoute
 }
 export interface FileRoutesById {
@@ -88,6 +96,7 @@ export interface FileRoutesById {
   '/evaluation': typeof EvaluationRoute
   '/memo': typeof MemoRoute
   '/memo-full': typeof MemoFullRoute
+  '/progress': typeof ProgressRoute
   '/yearly': typeof YearlyRoute
 }
 export interface FileRouteTypes {
@@ -100,6 +109,7 @@ export interface FileRouteTypes {
     | '/evaluation'
     | '/memo'
     | '/memo-full'
+    | '/progress'
     | '/yearly'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -110,6 +120,7 @@ export interface FileRouteTypes {
     | '/evaluation'
     | '/memo'
     | '/memo-full'
+    | '/progress'
     | '/yearly'
   id:
     | '__root__'
@@ -120,6 +131,7 @@ export interface FileRouteTypes {
     | '/evaluation'
     | '/memo'
     | '/memo-full'
+    | '/progress'
     | '/yearly'
   fileRoutesById: FileRoutesById
 }
@@ -131,6 +143,7 @@ export interface RootRouteChildren {
   EvaluationRoute: typeof EvaluationRoute
   MemoRoute: typeof MemoRoute
   MemoFullRoute: typeof MemoFullRoute
+  ProgressRoute: typeof ProgressRoute
   YearlyRoute: typeof YearlyRoute
 }
 
@@ -185,6 +198,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MemoFullRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/progress': {
+      id: '/progress'
+      path: '/progress'
+      fullPath: '/progress'
+      preLoaderRoute: typeof ProgressRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/yearly': {
       id: '/yearly'
       path: '/yearly'
@@ -203,6 +223,7 @@ const rootRouteChildren: RootRouteChildren = {
   EvaluationRoute: EvaluationRoute,
   MemoRoute: MemoRoute,
   MemoFullRoute: MemoFullRoute,
+  ProgressRoute: ProgressRoute,
   YearlyRoute: YearlyRoute,
 }
 export const routeTree = rootRouteImport

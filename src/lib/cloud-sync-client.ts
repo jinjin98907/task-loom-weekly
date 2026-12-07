@@ -91,6 +91,7 @@ async function performSync(): Promise<SyncOutcome> {
     myClass: cloud.myClassAt ? { value: cloud.myClass, at: cloud.myClassAt } : null,
     memo: cloud.memoAt ? { value: cloud.memo, at: cloud.memoAt } : null,
     evaluation: cloud.evaluationAt ? { value: cloud.evaluation, at: cloud.evaluationAt } : null,
+    progress: cloud.progressAt ? { value: cloud.progress, at: cloud.progressAt } : null,
   };
 
   const writes: Partial<Record<StoreName, unknown>> = {};

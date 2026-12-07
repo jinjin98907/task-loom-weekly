@@ -11,6 +11,9 @@ import { type Attendance, emptyAttendance, normalizeAttendance } from "@/lib/att
 import { AttendanceCompact } from "@/components/AttendanceCompact";
 import { normalizeNotices, type Todo } from "@/lib/day-data";
 import { normalizeRules, styleFor, type ColorRule } from "@/lib/keyword-colors";
+import { ProgressCell } from "@/components/ProgressCell";
+import { assignProgress, plansOf, PROGRESS_KEY, semesterDays, setSlotLesson, slotKey, toggleSkip, type ProgressStore, type Slot } from "@/lib/progress";
+import { loadProgress, saveProgress } from "@/lib/progress-store";
 import { cellKey, MY_CLASS_KEY, normalizeClass, setSubject, subjectFor, YEARLY_KEY, type YCells } from "@/lib/class-sync";
 
 export const Route = createFileRoute("/")({
@@ -49,6 +52,7 @@ function Dashboard() {
   const [rules, setRules] = useState<ColorRule[]>([]);
   const [yCells, setYCells] = useState<YCells>({});
   const [myClass, setMyClass] = useState(0);
+  const [progress, setProgress] = useState<ProgressStore>({});
   const isMobile = useIsMobile();
   const [day, setDay] = useState(() => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate()); });
 
@@ -58,6 +62,7 @@ function Dashboard() {
       try { setRules(normalizeRules(JSON.parse(localStorage.getItem("teacher-yearly-color-rules-v1") || "[]"))); } catch {}
       try { setYCells(JSON.parse(localStorage.getItem(YEARLY_KEY) || "{}")); } catch {}
       setMyClass(normalizeClass(localStorage.getItem(MY_CLASS_KEY)));
+      setProgress(loadProgress(localStorage));
     };
     readShared();
     setLoaded(true);
@@ -67,7 +72,7 @@ function Dashboard() {
       if (e.key === KEY) {
         try { setStore(JSON.parse(e.newValue || "{}")); } catch {}
       }
-      if (e.key === YEARLY_KEY || e.key === MY_CLASS_KEY || e.key === "teacher-yearly-color-rules-v1") readShared();
+      if (e.key === YEARLY_KEY || e.key === MY_CLASS_KEY || e.key === "teacher-yearly-color-rules-v1" || e.key === PROGRESS_KEY) readShared();
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
@@ -80,6 +85,17 @@ function Dashboard() {
     const next = setSubject(cur, k, myClass, p, val);
     localStorage.setItem(YEARLY_KEY, JSON.stringify(next));
     setYCells(next);
+  };
+
+  // 학기 전체 시간표를 날짜·교시 순으로 훑어 과목별 진도를 이어서 배정 (원본 진도표·메모는 건드리지 않음)
+  const plans = useMemo(() => plansOf(progress), [progress]);
+  const slots = useMemo<Slot[]>(() => semesterDays().flatMap((k) => [0, 1, 2, 3, 4, 5].map((p) => ({ key: slotKey(k, p), subject: subjectFor(yCells, k, myClass, p, store[k]?.periods?.[p] ?? "") }))), [yCells, myClass, store]);
+  const assigned = useMemo(() => assignProgress(slots, plans, progress.overrides), [slots, plans, progress.overrides]);
+  const updateProgress = (fn: (o: NonNullable<ProgressStore["overrides"]>) => NonNullable<ProgressStore["overrides"]>) => {
+    const cur = loadProgress(localStorage);
+    const next = { ...cur, overrides: fn(cur.overrides ?? {}) };
+    saveProgress(next);
+    setProgress(next);
   };
 
   const weeks = useMemo(() => isMobile ? [[day]] : Array.from({ length: 4 }, (_, w) => Array.from({ length: showWeekend ? 7 : 5 }, (_, i) => {
@@ -228,15 +244,22 @@ function Dashboard() {
                     style={{ flex: 1, color: st.color, background: st.background }}
                     className={`min-w-0 resize-none overflow-hidden break-words border-r border-sky-mid/70 px-1 py-1 text-center font-semibold leading-tight outline-none focus:ring-2 focus:ring-inset focus:ring-ring ${fit.fontClass} ${st.background ? "" : "bg-sky-soft"} ${v ? "" : "text-muted-foreground"}`}
                   />
+                  <div style={{ flex: 5 }} className={`grid min-w-0 ${isMobile ? "grid-cols-1" : "grid-cols-2"}`}>
+                  <div className={`min-w-0 bg-sky-soft/40 px-1.5 py-1 ${isMobile ? "border-b" : "border-r"} border-sky-mid/50`}>
+                    {(() => { const sk = slotKey(k, p); const asg = assigned[sk]; const subj = asg && asg.kind !== "unregistered" ? asg.subject : ""; return (
+                      <ProgressCell assignment={asg} lessons={subj ? plans[subj] : undefined}
+                        onSet={(seq) => updateProgress((o) => setSlotLesson(o, slots, sk, subj, seq))}
+                        onToggleSkip={() => updateProgress((o) => toggleSkip(o, sk, subj))} />
+                    ); })()}
+                  </div>
                   <AutoTextarea
                     value={det}
                     rows={Math.max(1, det.split("\n").length)}
                     onChange={(e) => { const val = e.target.value; update(k, (x) => { const ds = [...(x.details ?? ["", "", "", "", "", ""])]; ds[p] = val; return { ...x, details: ds }; }); }}
                     placeholder="수업 내용·준비물·메모"
-                    style={{ flex: 5 }}
                     className="min-w-0 resize-none overflow-hidden bg-card px-1.5 py-1 text-xs leading-snug text-foreground outline-none placeholder:text-muted-foreground/60 focus:ring-2 focus:ring-inset focus:ring-ring"
                   />
-
+                  </div>
                 </div>
               </Cell>
             ); })}

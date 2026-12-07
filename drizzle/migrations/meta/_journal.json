@@ -29,6 +29,13 @@
       "when": 1796640831195,
       "tag": "0003_create_evaluation_plans",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796642457255,
+      "tag": "0004_add_progress_to_user_data",
+      "breakpoints": true
     }
   ]
 }

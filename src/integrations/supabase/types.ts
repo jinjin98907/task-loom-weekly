@@ -44,6 +44,8 @@ export type Database = {
           memo_at: string | null
           my_class: number
           my_class_at: string
+          progress: Json | null
+          progress_at: string | null
           rules: NonNullable<Json>
           rules_at: string
           updated_at: string
@@ -59,6 +61,8 @@ export type Database = {
           memo_at?: string | null
           my_class?: number
           my_class_at?: string
+          progress?: Json | null
+          progress_at?: string | null
           rules?: NonNullable<Json>
           rules_at?: string
           updated_at?: string
@@ -73,6 +77,8 @@ export type Database = {
           memo_at?: string | null
           my_class?: number
           my_class_at?: string
+          progress?: Json | null
+          progress_at?: string | null
           rules?: NonNullable<Json>
           rules_at?: string
           updated_at?: string

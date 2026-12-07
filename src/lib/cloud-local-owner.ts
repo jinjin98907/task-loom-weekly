@@ -9,6 +9,7 @@ export const LOCAL_KEYS: Record<StoreName, string> = {
   myClass: "teacher-my-class-v1",
   memo: "teacher-memos-v2",
   evaluation: "teacher-evaluation-2026-2-grade4-v1",
+  progress: "teacher-progress-v1",
 };
 const ACTIVE_KEYS = [...STORES.map((s) => LOCAL_KEYS[s]), MARKER_KEY];
 const archiveKey = (id: string) => `teacher-cloud-local-account-v1:${id}`;

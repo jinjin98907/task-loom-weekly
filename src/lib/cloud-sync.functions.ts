@@ -17,6 +17,8 @@ export type PullResult = {
   memoAt: string | null;
   evaluation: Json | null;
   evaluationAt: string | null;
+  progress: Json | null;
+  progressAt: string | null;
 };
 
 const EMPTY_PULL: PullResult = {
@@ -32,6 +34,8 @@ const EMPTY_PULL: PullResult = {
   memoAt: null,
   evaluation: null,
   evaluationAt: null,
+  progress: null,
+  progressAt: null,
 };
 
 export const pullSyncData = createServerFn({ method: "GET" })
@@ -39,7 +43,7 @@ export const pullSyncData = createServerFn({ method: "GET" })
   .handler(async ({ context }): Promise<PullResult> => {
     const { data, error } = await context.supabase
       .from("user_data")
-      .select("dashboard, dashboard_at, yearly, yearly_at, rules, rules_at, my_class, my_class_at, memo, memo_at")
+      .select("dashboard, dashboard_at, yearly, yearly_at, rules, rules_at, my_class, my_class_at, memo, memo_at, progress, progress_at")
       .eq("user_id", context.userId)
       .maybeSingle();
     if (error) throw new Error(`Sync read failed: ${error.message}`);
@@ -64,6 +68,8 @@ export const pullSyncData = createServerFn({ method: "GET" })
       myClassAt: (data["my_class_at"] as string | null) ?? null,
       memo: (data["memo"] as Json) ?? null,
       memoAt: (data["memo_at"] as string | null) ?? null,
+      progress: (data["progress"] as Json) ?? null,
+      progressAt: (data["progress_at"] as string | null) ?? null,
       evaluation,
       evaluationAt,
     };
@@ -78,7 +84,7 @@ export const pushSyncData = createServerFn({ method: "POST" })
     }
     const d = input as Record<string, unknown>;
     if (typeof d["expectedUserId"] !== "string" || !d["expectedUserId"]) throw new Error("Missing sync owner");
-    const out: { expectedUserId: string; dashboard?: unknown; yearly?: unknown; rules?: unknown; myClass?: number; memo?: unknown; evaluation?: unknown } = {
+    const out: { expectedUserId: string; dashboard?: unknown; yearly?: unknown; rules?: unknown; myClass?: number; memo?: unknown; evaluation?: unknown; progress?: unknown } = {
       expectedUserId: d["expectedUserId"],
     };
     if (d["dashboard"] !== undefined) {
@@ -100,6 +106,10 @@ export const pushSyncData = createServerFn({ method: "POST" })
     if (d["evaluation"] !== undefined) {
       if (!Array.isArray(d["evaluation"])) throw new Error("Invalid evaluation");
       out.evaluation = d["evaluation"];
+    }
+    if (d["progress"] !== undefined) {
+      if (d["progress"] === null || typeof d["progress"] !== "object" || Array.isArray(d["progress"])) throw new Error("Invalid progress");
+      out.progress = d["progress"];
     }
     if (d["myClass"] !== undefined) {
       const n = Number(d["myClass"]);
@@ -131,6 +141,10 @@ export const pushSyncData = createServerFn({ method: "POST" })
     if (data.memo !== undefined) {
       patch["memo"] = data.memo;
       patch["memo_at"] = now;
+    }
+    if (data.progress !== undefined) {
+      patch["progress"] = data.progress;
+      patch["progress_at"] = now;
     }
     const { error } = await context.supabase
       .from("user_data")
