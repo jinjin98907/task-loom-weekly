@@ -3,6 +3,7 @@ import { BACKUP_KEYS, buildFullBackup, parseFullBackup } from "@/lib/full-backup
 import { AppTabs } from "@/components/AppTabs";
 import { AutoTextarea } from "@/components/AutoTextarea";
 import { TodoList } from "@/components/TodoList";
+import { moveTodo } from "@/lib/todo-move";
 import { subjectFit } from "@/lib/subject-fit";
 import { useIsMobile } from "@/hooks/use-mobile";
 
@@ -228,7 +229,7 @@ function Dashboard() {
 
         <Row label="✅ 체크사항" cols={cols}>
           {days.map((d) => { const k = keyOf(d); return (
-            <Cell key={k} today={k === todayKey}><TodoList items={get(k).todos} onChange={(fn) => update(k, (x) => ({ ...x, todos: fn(x.todos) }))} placeholder="+ 업무 추가 (Alt+Enter 줄바꿈)" /></Cell>
+            <Cell key={k} today={k === todayKey}><TodoList items={get(k).todos} onChange={(fn) => update(k, (x) => ({ ...x, todos: fn(x.todos) }))} move={{ sourceDate: k, onMove: (id, target) => setStore((s) => moveTodo(s, k, target, id, emptyDay)) }} placeholder="+ 업무 추가 (Alt+Enter 줄바꿈)" /></Cell>
           ); })}
         </Row>
 

@@ -1,5 +1,8 @@
 # Tasks
 
+- [x] Add checklist-only date movement with +1/+7 day shortcuts and calendar selection, preserving item data.
+- [x] Test date movement rules (11 related tests passed) and verify signed-in persisted dashboard/calendar results on desktop and mobile.
+
 - [x] Move attendance to authenticated owner-isolated IndexedDB, preserving legacy input, documents, reports and backup/history flows.
 - [x] Back up changed attendance/student records by ID to existing Google Sheets tabs with durable versioned outbox, deletion markers, batched writes, cross-device locking and reconnect retry. Approved spreadsheet: existing “출결 정리”; corrected approved account: subet.jin@gmail.com.
 - [x] Add backup status/manual backup and confirmed preview/merge/replace restore, including new-device prompt and conflict confirmation.

@@ -11,6 +11,8 @@
 
 ## Rules
 
+- Move dashboard checklist items with a pure browser-safe helper in one state update; expose date movement only through the checklist's optional TodoList callback. Why: source removal and destination insertion stay atomic without enabling movement for time reminders or notices.
+
 - Store per-student attendance documents as optional arrays aligned with legacy name/reason lines, and transform them together in browser-safe attendance helpers. Why: old records remain compatible and removing a student cannot shift another student's document status.
 
 - Keep pure date, ordering and timetable rules in small browser-safe modules under `src/lib/` and unit-test them there instead of through a route. Why: route modules pull in TanStack Router and server-only code, which makes the rules hard to check on their own.
