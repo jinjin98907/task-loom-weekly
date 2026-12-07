@@ -12,6 +12,6 @@
 - [x] Verify email/password authentication and enforce authenticated owner-only read/write access, without adding profiles.
 - [x] Verify signed-in storage isolation and cross-user/anonymous access denial.
 
-- [ ] Add the 2026 grade-four second-semester evaluation plan with the exact 21 supplied entries, editable methods, completion grouping, subject filters, and progress.
-- [ ] Connect evaluation edits to LocalStorage, owner-only cloud sync, full backup/restore, and history without affecting existing data.
-- [ ] Test evaluation rules and verify typing, reload, completion, filters, and responsive layouts in the browser.
+- [x] Add the 2026 grade-four second-semester evaluation plan with the exact 21 supplied entries, editable methods, completion grouping, subject filters, and progress.
+- [x] Connect evaluation edits to LocalStorage, owner-only cloud sync, full backup/restore, and history without affecting existing data.
+- [x] Test evaluation rules and verify typing, reload, completion, filters, responsive layouts, and cross-browser cloud sync.
