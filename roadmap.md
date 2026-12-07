@@ -1,5 +1,11 @@
 # Tasks
 
+- [ ] Move attendance to authenticated owner-isolated IndexedDB, preserving legacy input, documents, reports and backup/history flows. Blocked on approved existing spreadsheet URL before changing the active storage path.
+- [ ] Back up changed attendance/student records by ID to existing Google Sheets tabs with durable outbox, deletion markers, batched writes and reconnect retry. Google Sheets connection linked; approved spreadsheet URL still needed.
+- [ ] Add backup status/manual backup and confirmed preview/merge/replace restore, including new-device prompt and conflict confirmation.
+- [ ] Exclude attendance from ordinary cloud sync without overwriting legacy cloud attendance; offer confirmed one-time migration, count verification and separately approved deletion only after local plus Sheets backup succeeds.
+- [ ] Verify real signed-in/offline/reconnect/edit/delete/restore flows and privacy protections while keeping all non-attendance functionality unchanged.
+
 - [x] Add per-student attendance document submission checkboxes and report status, preserving existing records and backup/sync.
 - [x] Test attendance document rules and verify input, reload, and period report on desktop/mobile.
 
