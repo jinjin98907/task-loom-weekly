@@ -9,6 +9,7 @@ describe("decideStore", () => {
     expect(decideStore("dashboard", {}, cloud({ "2026-03-02": { todos: [] } }), undefined)).toBe("cloud");
     expect(decideStore("rules", [], cloud([{ word: "체험", color: "#123456" }]), undefined)).toBe("cloud");
     expect(decideStore("myClass", 0, cloud(2), undefined)).toBe("cloud");
+    expect(decideStore("evaluation", [], cloud([{ id: "2026-2-g4-korean-1", completed: true }]), undefined)).toBe("cloud");
   });
 
   // 규칙 2: 클라우드가 비어 있고 로컬에 데이터가 있으면 로컬을 올린다

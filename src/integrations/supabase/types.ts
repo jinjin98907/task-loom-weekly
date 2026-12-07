@@ -14,47 +14,70 @@ export type Database = {
   }
   public: {
     Tables: {
+      evaluation_plans: {
+        Row: {
+          entries: NonNullable<Json>
+          plan_key: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          entries?: NonNullable<Json>
+          plan_key?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          entries?: NonNullable<Json>
+          plan_key?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       user_data: {
         Row: {
-          dashboard: Json
+          dashboard: NonNullable<Json>
           dashboard_at: string
           memo: Json | null
           memo_at: string | null
           my_class: number
           my_class_at: string
-          rules: Json
+          rules: NonNullable<Json>
           rules_at: string
           updated_at: string
           user_id: string
-          yearly: Json
+          yearly: NonNullable<Json>
           yearly_at: string
         }
+        ComputedFields: never
         Insert: {
-          dashboard?: Json
+          dashboard?: NonNullable<Json>
           dashboard_at?: string
           memo?: Json | null
           memo_at?: string | null
           my_class?: number
           my_class_at?: string
-          rules?: Json
+          rules?: NonNullable<Json>
           rules_at?: string
           updated_at?: string
           user_id: string
-          yearly?: Json
+          yearly?: NonNullable<Json>
           yearly_at?: string
         }
         Update: {
-          dashboard?: Json
+          dashboard?: NonNullable<Json>
           dashboard_at?: string
           memo?: Json | null
           memo_at?: string | null
           my_class?: number
           my_class_at?: string
-          rules?: Json
+          rules?: NonNullable<Json>
           rules_at?: string
           updated_at?: string
           user_id?: string
-          yearly?: Json
+          yearly?: NonNullable<Json>
           yearly_at?: string
         }
         Relationships: []
@@ -65,6 +88,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]

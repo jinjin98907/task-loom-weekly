@@ -24,6 +24,20 @@ describe("full backup", () => {
   });
 });
 
+describe("evaluation plan backup", () => {
+  it("includes the 21 default entries before the page is first edited", () => {
+    const b = buildFullBackup(mem({}));
+    expect(b.evaluation).toHaveLength(21);
+  });
+
+  it("includes and restores saved evaluation methods and completion states", () => {
+    const evaluation = [{ id: "2026-2-g4-korean-1", method: "관찰 평가", completed: true }];
+    const b = buildFullBackup(mem({ "teacher-evaluation-2026-2-grade4-v1": JSON.stringify(evaluation) }));
+    expect(b.evaluation).toEqual(evaluation);
+    expect(parseFullBackup({ app: "teacher-all", evaluation })?.evaluation).toBe(JSON.stringify(evaluation));
+  });
+});
+
 describe("memo backup", () => {
   it("includes and restores memos", () => {
     const b = buildFullBackup(mem({ "teacher-memos-v2": '[{"id":"a","title":"t","text":"x"}]' }));

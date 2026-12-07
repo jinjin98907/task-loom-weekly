@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AttendanceRouteImport } from './routes/attendance'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as CalendarRouteImport } from './routes/calendar'
+import { Route as EvaluationRouteImport } from './routes/evaluation'
 import { Route as MemoRouteImport } from './routes/memo'
 import { Route as MemoFullRouteImport } from './routes/memo-full'
 import { Route as YearlyRouteImport } from './routes/yearly'
@@ -37,6 +38,11 @@ const CalendarRoute = CalendarRouteImport.update({
   path: '/calendar',
   getParentRoute: () => rootRouteImport,
 } as any)
+const EvaluationRoute = EvaluationRouteImport.update({
+  id: '/evaluation',
+  path: '/evaluation',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const MemoRoute = MemoRouteImport.update({
   id: '/memo',
   path: '/memo',
@@ -58,6 +64,7 @@ export interface FileRoutesByFullPath {
   '/attendance': typeof AttendanceRoute
   '/auth': typeof AuthRoute
   '/calendar': typeof CalendarRoute
+  '/evaluation': typeof EvaluationRoute
   '/memo': typeof MemoRoute
   '/memo-full': typeof MemoFullRoute
   '/yearly': typeof YearlyRoute
@@ -67,6 +74,7 @@ export interface FileRoutesByTo {
   '/attendance': typeof AttendanceRoute
   '/auth': typeof AuthRoute
   '/calendar': typeof CalendarRoute
+  '/evaluation': typeof EvaluationRoute
   '/memo': typeof MemoRoute
   '/memo-full': typeof MemoFullRoute
   '/yearly': typeof YearlyRoute
@@ -77,6 +85,7 @@ export interface FileRoutesById {
   '/attendance': typeof AttendanceRoute
   '/auth': typeof AuthRoute
   '/calendar': typeof CalendarRoute
+  '/evaluation': typeof EvaluationRoute
   '/memo': typeof MemoRoute
   '/memo-full': typeof MemoFullRoute
   '/yearly': typeof YearlyRoute
@@ -88,6 +97,7 @@ export interface FileRouteTypes {
     | '/attendance'
     | '/auth'
     | '/calendar'
+    | '/evaluation'
     | '/memo'
     | '/memo-full'
     | '/yearly'
@@ -97,6 +107,7 @@ export interface FileRouteTypes {
     | '/attendance'
     | '/auth'
     | '/calendar'
+    | '/evaluation'
     | '/memo'
     | '/memo-full'
     | '/yearly'
@@ -106,6 +117,7 @@ export interface FileRouteTypes {
     | '/attendance'
     | '/auth'
     | '/calendar'
+    | '/evaluation'
     | '/memo'
     | '/memo-full'
     | '/yearly'
@@ -116,6 +128,7 @@ export interface RootRouteChildren {
   AttendanceRoute: typeof AttendanceRoute
   AuthRoute: typeof AuthRoute
   CalendarRoute: typeof CalendarRoute
+  EvaluationRoute: typeof EvaluationRoute
   MemoRoute: typeof MemoRoute
   MemoFullRoute: typeof MemoFullRoute
   YearlyRoute: typeof YearlyRoute
@@ -151,6 +164,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CalendarRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/evaluation': {
+      id: '/evaluation'
+      path: '/evaluation'
+      fullPath: '/evaluation'
+      preLoaderRoute: typeof EvaluationRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/memo': {
       id: '/memo'
       path: '/memo'
@@ -180,6 +200,7 @@ const rootRouteChildren: RootRouteChildren = {
   AttendanceRoute: AttendanceRoute,
   AuthRoute: AuthRoute,
   CalendarRoute: CalendarRoute,
+  EvaluationRoute: EvaluationRoute,
   MemoRoute: MemoRoute,
   MemoFullRoute: MemoFullRoute,
   YearlyRoute: YearlyRoute,

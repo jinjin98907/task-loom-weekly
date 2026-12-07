@@ -54,6 +54,7 @@ export function changedAreas(a: DataState | undefined, b: DataState): string[] {
     [BACKUP_KEYS.rules]: "색상 규칙",
     [BACKUP_KEYS.myClass]: "담당 학급",
     [BACKUP_KEYS.memo]: "메모장",
+    [BACKUP_KEYS.evaluation]: "평가 계획",
   };
   if (!a) return ["처음 기록"];
   return HISTORY_KEYS.filter((k) => (a[k] ?? null) !== (b[k] ?? null)).map((k) => names[k] ?? k);

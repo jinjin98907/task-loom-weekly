@@ -19,6 +19,7 @@ vi.mock("@/integrations/supabase/auth-middleware", () => ({ requireSupabaseAuth:
 
 import { pullSyncData, pushSyncData } from "./cloud-sync.functions";
 
+const maybeSingle = vi.fn();
 const eq = vi.fn();
 const upsert = vi.fn();
 const from = vi.fn(() => ({ select: () => ({ eq }), upsert }));
@@ -29,7 +30,8 @@ const write = pushSyncData as unknown as (input: { data: unknown; context: typeo
 
 beforeEach(() => {
   vi.clearAllMocks();
-  eq.mockReturnValue({ maybeSingle: async () => ({ data: null, error: null }) });
+  maybeSingle.mockResolvedValue({ data: null, error: null });
+  eq.mockReturnValue({ eq, maybeSingle });
   upsert.mockResolvedValue({ error: null });
 });
 
@@ -41,6 +43,16 @@ describe("server sync ownership", () => {
   it("writes the verified owner, never a caller-supplied user_id", async () => {
     await write({ context, data: { expectedUserId: "owner-a", user_id: "owner-b", dashboard: { lesson: "math" } } });
     expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ user_id: "owner-a", dashboard: { lesson: "math" } }));
+  });
+  it("writes evaluation entries only to the verified owner's private plan", async () => {
+    const entries = [{ id: "2026-2-g4-korean-1", method: "관찰 평가", completed: true }];
+    await write({ context, data: { expectedUserId: "owner-a", evaluation: entries } });
+    expect(from).toHaveBeenCalledWith("evaluation_plans");
+    expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ user_id: "owner-a", plan_key: "2026-2-grade4", entries }));
+  });
+  it("rejects malformed evaluation data before writing it", () => {
+    expect(() => write({ context, data: { expectedUserId: "owner-a", evaluation: {} } })).toThrow("Invalid evaluation");
+    expect(from).not.toHaveBeenCalled();
   });
   it("rejects a stale other-account upload before accessing the database", async () => {
     await expect(write({ context, data: { expectedUserId: "owner-b", dashboard: { private: true } } })).rejects.toThrow("Sync account changed");

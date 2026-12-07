@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database, Json } from "@/integrations/supabase/types";
+import { EVALUATION_PLAN_KEY } from "@/lib/evaluation";
 
 /** 클라우드(user_data 테이블)에서 로그인 사용자의 동기화 데이터를 읽어온다. */
 export type PullResult = {
@@ -14,6 +15,8 @@ export type PullResult = {
   myClassAt: string | null;
   memo: Json | null;
   memoAt: string | null;
+  evaluation: Json | null;
+  evaluationAt: string | null;
 };
 
 const EMPTY_PULL: PullResult = {
@@ -27,6 +30,8 @@ const EMPTY_PULL: PullResult = {
   myClassAt: null,
   memo: null,
   memoAt: null,
+  evaluation: null,
+  evaluationAt: null,
 };
 
 export const pullSyncData = createServerFn({ method: "GET" })
@@ -38,7 +43,16 @@ export const pullSyncData = createServerFn({ method: "GET" })
       .eq("user_id", context.userId)
       .maybeSingle();
     if (error) throw new Error(`Sync read failed: ${error.message}`);
-    if (!data) return EMPTY_PULL;
+    const { data: evaluationData, error: evaluationError } = await context.supabase
+      .from("evaluation_plans")
+      .select("entries, updated_at")
+      .eq("user_id", context.userId)
+      .eq("plan_key", EVALUATION_PLAN_KEY)
+      .maybeSingle();
+    if (evaluationError) throw new Error(`Evaluation sync read failed: ${evaluationError.message}`);
+    const evaluation = (evaluationData?.entries as Json | null) ?? null;
+    const evaluationAt = evaluationData?.updated_at ?? null;
+    if (!data) return { ...EMPTY_PULL, evaluation, evaluationAt };
     return {
       dashboard: (data["dashboard"] as Json) ?? null,
       dashboardAt: (data["dashboard_at"] as string | null) ?? null,
@@ -50,6 +64,8 @@ export const pullSyncData = createServerFn({ method: "GET" })
       myClassAt: (data["my_class_at"] as string | null) ?? null,
       memo: (data["memo"] as Json) ?? null,
       memoAt: (data["memo_at"] as string | null) ?? null,
+      evaluation,
+      evaluationAt,
     };
   });
 
@@ -62,7 +78,7 @@ export const pushSyncData = createServerFn({ method: "POST" })
     }
     const d = input as Record<string, unknown>;
     if (typeof d["expectedUserId"] !== "string" || !d["expectedUserId"]) throw new Error("Missing sync owner");
-    const out: { expectedUserId: string; dashboard?: unknown; yearly?: unknown; rules?: unknown; myClass?: number; memo?: unknown } = {
+    const out: { expectedUserId: string; dashboard?: unknown; yearly?: unknown; rules?: unknown; myClass?: number; memo?: unknown; evaluation?: unknown } = {
       expectedUserId: d["expectedUserId"],
     };
     if (d["dashboard"] !== undefined) {
@@ -80,6 +96,10 @@ export const pushSyncData = createServerFn({ method: "POST" })
     if (d["memo"] !== undefined) {
       if (!Array.isArray(d["memo"])) throw new Error("Invalid memo");
       out.memo = d["memo"];
+    }
+    if (d["evaluation"] !== undefined) {
+      if (!Array.isArray(d["evaluation"])) throw new Error("Invalid evaluation");
+      out.evaluation = d["evaluation"];
     }
     if (d["myClass"] !== undefined) {
       const n = Number(d["myClass"]);
@@ -116,5 +136,11 @@ export const pushSyncData = createServerFn({ method: "POST" })
       .from("user_data")
       .upsert(patch as unknown as Database["public"]["Tables"]["user_data"]["Insert"]);
     if (error) throw new Error(`Sync write failed: ${error.message}`);
+    if (data.evaluation !== undefined) {
+      const { error: evaluationError } = await context.supabase
+        .from("evaluation_plans")
+        .upsert({ user_id: context.userId, plan_key: EVALUATION_PLAN_KEY, entries: data.evaluation as Json[], updated_at: now });
+      if (evaluationError) throw new Error(`Evaluation sync write failed: ${evaluationError.message}`);
+    }
     return { ok: true };
   });

@@ -11,3 +11,7 @@
 - [x] Verify sync end to end: sign in → edit on dashboard → pushed to cloud; fresh device with empty storage → data pulled back automatically.
 - [x] Verify email/password authentication and enforce authenticated owner-only read/write access, without adding profiles.
 - [x] Verify signed-in storage isolation and cross-user/anonymous access denial.
+
+- [ ] Add the 2026 grade-four second-semester evaluation plan with the exact 21 supplied entries, editable methods, completion grouping, subject filters, and progress.
+- [ ] Connect evaluation edits to LocalStorage, owner-only cloud sync, full backup/restore, and history without affecting existing data.
+- [ ] Test evaluation rules and verify typing, reload, completion, filters, and responsive layouts in the browser.
