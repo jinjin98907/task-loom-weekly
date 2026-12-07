@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import type { User } from "@supabase/supabase-js";
 import { startSyncLoop } from "@/lib/cloud-sync-client";
-import { prepareLocalOwner, releaseLocalOwner, notifyLocalOwnerChange } from "@/lib/cloud-local-owner";
+import { prepareLocalOwner, releaseLocalOwner, notifyLocalOwnerChange, OWNER_KEY } from "@/lib/cloud-local-owner";
 
 const AccountContext = createContext<{ user: User | null; loading: boolean }>({ user: null, loading: true });
 export const useAccount = () => useContext(AccountContext);
@@ -23,6 +23,13 @@ export function CloudSync({ children }: { children: ReactNode }) {
         const ticket = ++revision;
         const { data, error } = await supabase.auth.getUser();
         if (!active || ticket !== revision) return;
+        if (error && !navigator.onLine) {
+          const { data: saved } = await supabase.auth.getSession();
+          if (!active || ticket !== revision) return;
+          // Offline access uses only the same previously verified account's local mirror.
+          const offlineUser = saved.session?.user;
+          if (offlineUser?.id === localStorage.getItem(OWNER_KEY)) { setAccount({ user: offlineUser ?? null, loading: false }); return; }
+        }
         const user = error ? null : data.user;
         if (user) {
           if (prepareLocalOwner(localStorage, user.id)) notifyLocalOwnerChange();

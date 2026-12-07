@@ -9,6 +9,10 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useEffect, useMemo, useState } from "react";
 import { type Attendance, emptyAttendance, normalizeAttendance } from "@/lib/attendance";
 import { AttendanceCompact } from "@/components/AttendanceCompact";
+import { useAttendanceStorage } from "@/components/AttendanceProvider";
+import { AttendanceBackupPanel } from "@/components/AttendanceBackupPanel";
+import { attendanceDays, stripAttendance, type AttendanceState } from "@/lib/attendance-storage/model";
+import { readAttendanceState } from "@/lib/attendance-storage/db";
 import { normalizeNotices, type Todo } from "@/lib/day-data";
 import { normalizeRules, styleFor, type ColorRule } from "@/lib/keyword-colors";
 import { ProgressCell } from "@/components/ProgressCell";
@@ -47,6 +51,7 @@ const mondayOf = (d: Date) => {
 };
 
 function Dashboard() {
+  const attendanceStorage = useAttendanceStorage();
   const [store, setStore] = useState<Store>({});
   const [loaded, setLoaded] = useState(false);
   const [monday, setMonday] = useState(() => mondayOf(new Date()));
@@ -105,8 +110,9 @@ function Dashboard() {
   const weeks = useMemo(() => isMobile ? [[day]] : Array.from({ length: 4 }, (_, w) => Array.from({ length: showWeekend ? 7 : 5 }, (_, i) => {
     const d = new Date(monday); d.setDate(d.getDate() + w * 7 + i); return d;
   })), [monday, showWeekend, isMobile, day]);
-  const days = weeks[0]!;
-  const lastWeek = weeks[weeks.length - 1]!;
+  const days = weeks[0] ?? [];
+  const lastWeek = weeks[weeks.length - 1] ?? [];
+  const attendanceStore = useMemo(() => attendanceDays(attendanceStorage.state, String(myClass + 1)), [attendanceStorage.state, myClass]);
   const shiftDay = (n: number) => setDay((d) => { const x = new Date(d); x.setDate(x.getDate() + n); if (!showWeekend) while (x.getDay() === 0 || x.getDay() === 6) x.setDate(x.getDate() + (n < 0 ? -1 : 1)); return x; });
   const todayKey = keyOf(new Date());
 
@@ -137,8 +143,9 @@ function Dashboard() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <NavBtn onClick={() => {
-            const blob = new Blob([JSON.stringify(buildFullBackup(localStorage), null, 2)], { type: "application/json" });
+          <NavBtn onClick={async () => {
+            const attendance = attendanceStorage.owner ? await readAttendanceState(attendanceStorage.owner) : undefined;
+            const blob = new Blob([JSON.stringify({ ...buildFullBackup(localStorage), ...(attendance ? { attendance } : {}) }, null, 2)], { type: "application/json" });
             const url = URL.createObjectURL(blob);
             const a = document.createElement("a");
             a.href = url; a.download = `우리반-통합-백업-${keyOf(new Date())}.json`;
@@ -151,9 +158,19 @@ function Dashboard() {
               const f = e.target.files?.[0]; e.target.value = "";
               if (!f) return;
               try {
-                const parsed = parseFullBackup(JSON.parse(await f.text()));
+                const data = JSON.parse(await f.text()) as { attendance?: AttendanceState };
+                const parsed = parseFullBackup(data);
                 if (!parsed) throw new Error();
                 if (!confirm("현재 데이터를 백업 파일 내용으로 바꿀까요?")) return;
+                if (data.attendance) {
+                  if (!attendanceStorage.owner) { alert("출결 자료를 복원하려면 먼저 로그인해 주세요."); return; }
+                  await attendanceStorage.restore(data.attendance, "replace");
+                }
+                if (parsed.dashboard && attendanceStorage.owner) {
+                  const legacy = JSON.parse(parsed.dashboard) as Record<string, { attendance?: unknown }>;
+                  await attendanceStorage.importLegacy(legacy, String(myClass + 1));
+                  parsed.dashboard = JSON.stringify(stripAttendance(legacy));
+                }
                 for (const [k, v] of Object.entries(parsed)) {
                   const key = BACKUP_KEYS[k as keyof typeof BACKUP_KEYS];
                   const old = localStorage.getItem(key);
@@ -185,13 +202,14 @@ function Dashboard() {
           </>)}
         </div>
       </header>
+      <AttendanceBackupPanel />
 
 
       <div className="space-y-6">
       {weeks.map((days, wi) => (
       <section key={wi}>
         <h2 className="mb-2 font-display text-lg text-secondary-foreground">
-          {wi === 0 ? "📌 " : ""}{days[0]!.getMonth() + 1}월 {days[0]!.getDate()}일 {isMobile ? `(${DAYS[days[0]!.getDay()]})` : "주간"}
+          {wi === 0 ? "📌 " : ""}{(days[0] ?? monday).getMonth() + 1}월 {(days[0] ?? monday).getDate()}일 {isMobile ? `(${DAYS[(days[0] ?? monday).getDay()]})` : "주간"}
         </h2>
       <div className="overflow-hidden rounded-2xl border bg-card shadow-sm">
         <div className="grid border-b bg-sky-soft" style={{ gridTemplateColumns: cols }}>
@@ -227,9 +245,9 @@ function Dashboard() {
         </Row>
 
         <Row label="👤 출결" cols={cols}>
-          {days.map((d) => { const k = keyOf(d); const a = get(k).attendance; return (
+          {days.map((d) => { const k = keyOf(d); const a = attendanceStore[k]?.attendance ?? emptyAttendance(); return (
             <Cell key={k} today={k === todayKey}>
-              <AttendanceCompact value={a} onChange={(na) => update(k, (x) => ({ ...x, attendance: na }))} />
+              <fieldset disabled={!attendanceStorage.owner || !attendanceStorage.loaded} className="min-w-0 disabled:opacity-50"><AttendanceCompact value={a} onChange={(na) => { void attendanceStorage.save(k, String(myClass + 1), na); }} /></fieldset>
             </Cell>
           ); })}
         </Row>

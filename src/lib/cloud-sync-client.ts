@@ -12,6 +12,7 @@ import {
 } from "@/lib/cloud-merge";
 import { pullSyncData, pushSyncData } from "@/lib/cloud-sync.functions";
 import { LOCAL_KEYS, MARKER_KEY, OWNER_KEY, prepareLocalOwner, notifyLocalOwnerChange } from "./cloud-local-owner";
+import { stripAttendance } from "./attendance-storage/model";
 export { LOCAL_KEYS, MARKER_KEY } from "./cloud-local-owner";
 
 type LocalValues = Record<StoreName, unknown>;
@@ -26,7 +27,7 @@ function readLocal(): LocalValues {
     } catch {
       v = null;
     }
-    out[s] = s === "myClass" ? Number(v ?? 0) || 0 : (v ?? emptyFor(s));
+    out[s] = s === "dashboard" ? stripAttendance(v) : s === "myClass" ? Number(v ?? 0) || 0 : (v ?? emptyFor(s));
   }
   return out;
 }
@@ -56,7 +57,18 @@ function readMarker(): SyncMarker {
 function writeLocal(writes: Partial<Record<StoreName, unknown>>) {
   for (const s of STORES) {
     if (writes[s] === undefined) continue;
-    const value = s === "myClass" ? String(writes[s]) : JSON.stringify(writes[s]);
+    let nextValue = writes[s];
+    if (s === "dashboard") {
+      // Retain legacy local attendance until the owner confirms its IndexedDB migration.
+      let old: Record<string, { attendance?: unknown }> = {};
+      try { old = JSON.parse(localStorage.getItem(LOCAL_KEYS.dashboard) || "{}"); } catch { /* no legacy data */ }
+      const safe = stripAttendance(nextValue);
+      for (const [date, day] of Object.entries(old)) {
+        if (day?.attendance) safe[date] = { ...(safe[date] as object ?? {}), attendance: day.attendance };
+      }
+      nextValue = safe;
+    }
+    const value = s === "myClass" ? String(nextValue) : JSON.stringify(nextValue);
     localStorage.setItem(LOCAL_KEYS[s], value);
     try {
       window.dispatchEvent(new StorageEvent("storage", { key: LOCAL_KEYS[s], newValue: value }));
@@ -152,7 +164,7 @@ let loopStarted = false;
 export function startSyncLoop(): () => void {
   if (loopStarted) return () => {};
   loopStarted = true;
-  const run = () => syncNow().catch((e) => console.warn("[sync]", e));
+  const run = () => syncNow().catch(() => { /* Do not log payloads or personal data. */ });
   const every = setInterval(run, 5000);
   const onStorage = (event: StorageEvent) => {
     if (event.key && Object.values(LOCAL_KEYS).includes(event.key)) run();

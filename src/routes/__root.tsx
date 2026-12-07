@@ -16,6 +16,7 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 import { CloudSync } from "@/components/CloudSync";
 import { HistoryControls } from "@/components/HistoryControls";
 import { MemoSplit } from "@/components/MemoSplit";
+import { AttendanceProvider } from "@/components/AttendanceProvider";
 
 function NotFoundComponent() {
   return (
@@ -130,6 +131,7 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <CloudSync>
+        <AttendanceProvider>
         {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
         {bare ? (
           <Outlet />
@@ -141,6 +143,7 @@ function RootComponent() {
             <HistoryControls />
           </>
         )}
+        </AttendanceProvider>
       </CloudSync>
     </QueryClientProvider>
   );

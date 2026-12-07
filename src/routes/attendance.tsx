@@ -7,6 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ALL_KEYS, dateKey } from "@/lib/calendar";
 import { attendanceInRange, attendanceRangeError } from "@/lib/attendance-range";
+import { useAttendanceStorage } from "@/components/AttendanceProvider";
+import { AttendanceBackupPanel } from "@/components/AttendanceBackupPanel";
+import { attendanceDays } from "@/lib/attendance-storage/model";
 
 export const Route = createFileRoute("/attendance")({
   head: () => ({
@@ -23,35 +26,14 @@ export const Route = createFileRoute("/attendance")({
 });
 
 function AttendancePage() {
-  const [store, setStore] = useState<unknown>({});
-  const [loaded, setLoaded] = useState(false);
-  const [readError, setReadError] = useState(false);
+  const storage = useAttendanceStorage();
+  const store = useMemo(() => attendanceDays(storage.state), [storage.state]);
+  const loaded = storage.loaded;
+  const readError = !!storage.error && !loaded;
   const [range, setRange] = useState(() => {
     const now = new Date();
     return { start: dateKey(new Date(now.getFullYear(), now.getMonth(), 1)), end: dateKey(new Date(now.getFullYear(), now.getMonth() + 1, 0)) };
   });
-
-  useEffect(() => {
-    const read = () => {
-      try {
-        const value: unknown = JSON.parse(localStorage.getItem(ALL_KEYS.dashboard) || "{}");
-        if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid records");
-        setStore(value);
-        setReadError(false);
-      } catch {
-        setReadError(true);
-      }
-      setLoaded(true);
-    };
-    read();
-    const onStorage = (event: StorageEvent) => { if (!event.key || event.key === ALL_KEYS.dashboard) read(); };
-    window.addEventListener("storage", onStorage);
-    window.addEventListener("focus", read);
-    return () => {
-      window.removeEventListener("storage", onStorage);
-      window.removeEventListener("focus", read);
-    };
-  }, []);
 
   const error = attendanceRangeError(range.start, range.end);
   const rows = useMemo(() => attendanceInRange(store, range.start, range.end), [store, range]);
@@ -63,6 +45,7 @@ function AttendancePage() {
         <h1 className="flex items-center gap-2 font-display text-3xl text-foreground"><Users className="size-7 text-primary" aria-hidden="true" />출결 모아보기</h1>
         {loaded && !error && !readError && <span className="text-sm text-muted-foreground">기록된 날짜 <strong className="text-primary">{rows.length}일</strong></span>}
       </header>
+      <AttendanceBackupPanel />
 
       <div className="mb-5 flex flex-wrap items-end gap-3 border-y border-sky-mid bg-sky-soft/40 px-3 py-4 md:px-4">
         <label className="min-w-0 flex-1 space-y-1.5 sm:max-w-48">

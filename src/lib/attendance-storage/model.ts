@@ -41,12 +41,15 @@ export function editAttendance(state: AttendanceState, date: string, classroom: 
     const old = next.records.filter(r => r.date === date && r.classroom === classroom && r.kind === kind.n && !r.deleted);
     for (const [index, entry] of attendanceEntries(value, kind).filter(e => e.name || e.reason).entries()) {
       const existing = entry.id ? old.find(r => r.id === entry.id) : old.find(r => r.name === entry.name && !seen.has(r.id)) ?? old[index];
-      let student = next.students.find(s => s.year === year && s.classroom === classroom && s.name === entry.name);
+      let student = next.students.find(s => s.id === existing?.studentId) ?? next.students.find(s => s.year === year && s.classroom === classroom && s.name === entry.name);
+      if (student && student.name !== entry.name) {
+        student.name = entry.name; student.updatedAt = now; enqueue(next, 'students', student.id, now);
+      }
       if (!student) {
         student = { id: makeId(), year, grade: '', classroom, number: '', name: entry.name, updatedAt: now };
         next.students.push(student); enqueue(next, 'students', student.id, now);
       }
-      const record: RecordEntry = { id: existing?.id ?? makeId(), year, semester: date.slice(5, 10) >= '08-25' || date.slice(5, 10) < '03-01' ? '2' : '1', grade: existing?.grade ?? '', classroom, date, studentId: student.id, number: existing?.number ?? '', name: entry.name, kind: kind.n, category: existing?.category ?? '', reason: entry.reason, memo: existing?.memo ?? '', createdAt: existing?.createdAt ?? now, updatedAt: existing?.updatedAt ?? now, deleted: false, documents: entry.documents ?? {} };
+      const record: RecordEntry = { id: existing?.id ?? entry.id ?? makeId(), year, semester: date.slice(5, 10) >= '08-25' || date.slice(5, 10) < '03-01' ? '2' : '1', grade: existing?.grade ?? '', classroom, date, studentId: student.id, number: existing?.number ?? '', name: entry.name, kind: kind.n, category: existing?.category ?? '', reason: entry.reason, memo: existing?.memo ?? '', createdAt: existing?.createdAt ?? now, updatedAt: existing?.updatedAt ?? now, deleted: false, documents: entry.documents ?? {} };
       seen.add(record.id);
       if (!existing || JSON.stringify({ ...existing, updatedAt: '' }) !== JSON.stringify({ ...record, updatedAt: '' })) {
         record.updatedAt = now;

@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { EVALUATION_PLAN_KEY } from "@/lib/evaluation";
+import { stripAttendance } from "@/lib/attendance-storage/model";
 
 /** 클라우드(user_data 테이블)에서 로그인 사용자의 동기화 데이터를 읽어온다. */
 export type PullResult = {
@@ -43,10 +44,13 @@ export const pullSyncData = createServerFn({ method: "GET" })
   .handler(async ({ context }): Promise<PullResult> => {
     const { data, error } = await context.supabase
       .from("user_data")
-      .select("dashboard, dashboard_at, yearly, yearly_at, rules, rules_at, my_class, my_class_at, memo, memo_at, progress, progress_at")
+      .select("yearly, yearly_at, rules, rules_at, my_class, my_class_at, memo, memo_at, progress, progress_at")
       .eq("user_id", context.userId)
       .maybeSingle();
     if (error) throw new Error(`Sync read failed: ${error.message}`);
+    const { data: safeDashboard, error: dashboardError } = await context.supabase.rpc("read_dashboard_without_attendance");
+    if (dashboardError) throw new Error("Dashboard sync read failed");
+    const safe = safeDashboard as { dashboard?: Json; dashboardAt?: string } | null;
     const { data: evaluationData, error: evaluationError } = await context.supabase
       .from("evaluation_plans")
       .select("entries, updated_at")
@@ -58,8 +62,8 @@ export const pullSyncData = createServerFn({ method: "GET" })
     const evaluationAt = evaluationData?.updated_at ?? null;
     if (!data) return { ...EMPTY_PULL, evaluation, evaluationAt };
     return {
-      dashboard: (data["dashboard"] as Json) ?? null,
-      dashboardAt: (data["dashboard_at"] as string | null) ?? null,
+      dashboard: safe?.dashboard ?? null,
+      dashboardAt: safe?.dashboardAt ?? null,
       yearly: (data["yearly"] as Json) ?? null,
       yearlyAt: (data["yearly_at"] as string | null) ?? null,
       rules: (data["rules"] as Json) ?? null,
@@ -89,7 +93,7 @@ export const pushSyncData = createServerFn({ method: "POST" })
     };
     if (d["dashboard"] !== undefined) {
       if (d["dashboard"] === null || typeof d["dashboard"] !== "object" || Array.isArray(d["dashboard"])) throw new Error("Invalid dashboard");
-      out.dashboard = d["dashboard"];
+      out.dashboard = stripAttendance(d["dashboard"]);
     }
     if (d["yearly"] !== undefined) {
       if (d["yearly"] === null || typeof d["yearly"] !== "object" || Array.isArray(d["yearly"])) throw new Error("Invalid yearly");
@@ -123,8 +127,8 @@ export const pushSyncData = createServerFn({ method: "POST" })
     const now = new Date().toISOString();
     const patch: Record<string, unknown> = { user_id: context.userId, updated_at: now };
     if (data.dashboard !== undefined) {
-      patch["dashboard"] = data.dashboard;
-      patch["dashboard_at"] = now;
+      const { error: dashboardError } = await context.supabase.rpc("write_dashboard_without_attendance", { payload: data.dashboard as Json });
+      if (dashboardError) throw new Error("Dashboard sync write failed");
     }
     if (data.yearly !== undefined) {
       patch["yearly"] = data.yearly;
