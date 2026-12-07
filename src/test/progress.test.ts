@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { KOREAN_2026_2_GRADE4 as KO } from "@/lib/curriculum/korean-2026-2-grade4";
-import { assignProgress, parsePlanText, plansOf, renumber, setSlotLesson, toggleSkip, unitSummary, type Slot } from "@/lib/progress";
+import { assignProgress, matchSubject, parsePlanText, plansOf, renumber, setSlotLesson, toggleSkip, unitSummary, type Slot } from "@/lib/progress";
 
 const plans = plansOf({});
 const slots = (subjects: string[]): Slot[] => subjects.map((s, i) => ({ key: `k${i}`, subject: s }));
@@ -77,5 +77,10 @@ describe("진도 배정", () => {
     expect(math.map((l) => [l.seq, l.lesson, l.total])).toEqual([[1, 1, 2], [2, 2, 2], [3, 1, 1]]);
     const a = assignProgress(slots(["수학", "수학", "수학"]), plansOf({ plans: { 수학: math } }));
     expect(a["k2"]).toMatchObject({ kind: "lesson", lesson: { topic: "c" } });
+  });
+
+  it("약칭으로도 진도표가 연결된다", () => {
+    const p = plansOf({ plans: { 수학: [{ seq: 1, week: 0, period: "", unit: "u", topic: "t", lesson: 1, total: 1, pages: "", note: "" }] } });
+    expect(["국", "국1", "수(익)", "수학", "음"].map((t) => matchSubject(t, p))).toEqual(["국어", "국어", "수학", "수학", null]);
   });
 });

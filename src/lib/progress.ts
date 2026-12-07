@@ -52,8 +52,15 @@ export function matchSubject(text: string, plans: Record<string, Lesson[]>): str
   if (!t) return null;
   if (plans[t]) return t;
   const keys = Object.keys(plans).sort((a, b) => b.length - a.length);
-  return keys.find((k) => t.startsWith(k)) ?? null;
+  const hit = keys.find((k) => t.startsWith(k));
+  if (hit) return hit;
+  // 한 글자 약칭: "국", "국1", "수(익)" → 국어, 수학 …
+  for (const [abbr, full] of Object.entries(SUBJECT_ALIASES)) if (plans[full] && t.startsWith(abbr)) return full;
+  return null;
 }
+
+/** 초등 교과 약칭 → 정식 과목명 (정식 이름이 우선, 약칭은 그다음에 확인) */
+export const SUBJECT_ALIASES: Record<string, string> = { 학자: "학교자율시간", 자율: "학교자율시간", 국: "국어", 수: "수학", 사: "사회", 과: "과학", 도: "도덕", 음: "음악", 미: "미술", 체: "체육", 영: "영어" };
 
 export type Slot = { key: string; subject: string }; // subject = 시간표에 적힌 글자 그대로
 export type Assignment =

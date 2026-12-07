@@ -59,13 +59,6 @@ export function ProgressCell({ assignment: a, lessons, onSet, onToggleSkip }: Pr
         {l.pages && <span className="whitespace-nowrap">{l.pages}쪽</span>}
         <button type="button" onClick={onToggleSkip} title="행사·수업 취소: 이 칸은 차시를 쓰지 않아요" className="ml-auto whitespace-nowrap rounded px-1 text-[10px] text-muted-foreground hover:bg-sky-mid/60">수업 없음</button>
       </div>
-      {l.note && (
-        <div className="flex flex-wrap gap-1">
-          {l.note.split(/[,·\s]+/).filter(Boolean).map((t) => (
-            <span key={t} className="rounded-full bg-sky-mid/60 px-1.5 py-px text-[9px] text-secondary-foreground">{t}</span>
-          ))}
-        </div>
-      )}
     </div>
   );
 }
