@@ -183,6 +183,7 @@ function Dashboard() {
               } catch { alert("올바른 백업 파일이 아니에요."); }
             }} />
           </label>
+          <AttendanceBackupPanel />
           <span className="mx-1 h-6 w-px bg-border" />
           <label className="flex items-center gap-1 text-sm text-muted-foreground">
             내 학급
@@ -205,7 +206,6 @@ function Dashboard() {
           </>)}
         </div>
       </header>
-      <AttendanceBackupPanel />
 
 
       <div className="space-y-6">

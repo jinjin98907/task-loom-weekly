@@ -44,8 +44,8 @@ function AttendancePage() {
       <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <h1 className="flex items-center gap-2 font-display text-3xl text-foreground"><Users className="size-7 text-primary" aria-hidden="true" />출결 모아보기</h1>
         {loaded && !error && !readError && <span className="text-sm text-muted-foreground">기록된 날짜 <strong className="text-primary">{rows.length}일</strong></span>}
+        <AttendanceBackupPanel />
       </header>
-      <AttendanceBackupPanel />
 
       <div className="mb-5 flex flex-wrap items-end gap-3 border-y border-sky-mid bg-sky-soft/40 px-3 py-4 md:px-4">
         <label className="min-w-0 flex-1 space-y-1.5 sm:max-w-48">
