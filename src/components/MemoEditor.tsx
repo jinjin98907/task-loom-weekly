@@ -106,6 +106,24 @@ export function MemoEditor() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      <section aria-label="단축키 안내" className="shrink-0 border-b border-sky-mid bg-sky-soft/50 px-3 py-2 text-xs text-muted-foreground">
+        <h2 className="mb-1 font-semibold text-primary">단축키 안내</h2>
+        <div className="flex flex-wrap gap-x-3 gap-y-1 leading-relaxed">
+          {[
+            ["> + Space", "토글"],
+            ["# / ## / ### + Space", "제목"],
+            ["- / * + Space", "목록"],
+            ["[] + Space", "체크박스"],
+            ["/", "명령어 메뉴"],
+            ["Enter", "다음 블록"],
+            ["Shift+Enter", "일반 줄 추가"],
+            ["Tab / Shift+Tab", "들여쓰기 / 내어쓰기"],
+          ].map(([keys, label]) => (
+            <span key={keys}><kbd className="rounded border border-sky-mid bg-background px-1 font-sans text-foreground">{keys}</kbd> {label}</span>
+          ))}
+        </div>
+        <p className="mt-1 leading-relaxed">줄 시작에서 기호 입력 후 Space · 메뉴: ↑↓ 선택, Enter 실행, Esc 닫기<br />Ctrl(⌘)+Alt+0~3: 본문·제목 · 4: 체크박스 · 5: 목록 · 7: 토글</p>
+      </section>
       <div className="flex items-center gap-1 border-b border-sky-mid px-2 py-1.5">
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="🔍 메모 검색 (제목·내용)"
           className="min-w-0 flex-1 rounded-md border border-sky-mid bg-background px-2 py-1 text-xs outline-none focus:border-primary" />
@@ -164,10 +182,6 @@ export function MemoEditor() {
               <button onClick={() => add(active.id)} className="rounded-md border border-sky-mid px-2 py-0.5 text-primary hover:bg-sky-soft">＋ 하위 페이지</button>
             </div>
 
-            <details className="mb-2 text-xs text-muted-foreground">
-              <summary className="cursor-pointer">단축키 안내</summary>
-              <p className="mt-1 leading-relaxed">줄 시작에서 &gt; + Space: 토글 · # / ## / ### + Space: 제목 · - 또는 * + Space: 목록 · [] + Space: 체크박스<br />/: 명령어 메뉴 (↑↓ 선택, Enter 실행, Esc 닫기) · Enter: 다음 블록 · Shift+Enter: 일반 줄 추가<br />Tab / Shift+Tab: 들여쓰기 / 내어쓰기 · Ctrl(⌘)+Alt+0~3: 본문·제목 · 4: 체크박스 · 5: 목록 · 7: 토글</p>
-            </details>
             {mode === "edit" ? (
               <>
                 <AutoTextarea ref={taRef} value={active.text} onChange={(e) => update({ text: e.target.value })} onKeyDown={onKey}
