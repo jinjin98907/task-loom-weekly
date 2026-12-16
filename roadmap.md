@@ -1,6 +1,6 @@
 # Tasks
 
-- [x] Upgrade the shared memo editor with inline markdown blocks, toggles, slash commands and child-page navigation while preserving stored text.
-- [x] Test markdown keyboard rules, legacy compatibility and desktop/mobile editing, navigation and reload persistence.
+- [x] Add mobile day/week toggle, week navigation and horizontal scrolling while keeping desktop unchanged.
+- [x] Verify date rules, mobile editing/view switching and desktop layout.
 
-Validation: all 163 tests passed; build OK; desktop/mobile browser checks passed for inline folding, slash commands, heading/list input, child navigation and reload persistence.
+Validation: four date-rule tests passed; mobile day/week switching, editing, horizontal scroll, weekends, week navigation and reload passed; desktop retains four weeks. Build OK.

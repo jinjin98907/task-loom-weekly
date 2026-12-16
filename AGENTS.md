@@ -11,6 +11,8 @@
 
 ## Rules
 
+- Keep dashboard day/week selection in optional URL search state and date generation in dashboard-view.ts; mobile week mode shows one horizontally scrollable week while desktop retains four weeks. Why: view changes share existing data without changing storage or desktop behavior.
+
 - Move dashboard checklist items with a pure browser-safe helper in one state update; expose date movement only through the checklist's optional TodoList callback. Why: source removal and destination insertion stay atomic without enabling movement for time reminders or notices.
 
 - Store per-student attendance documents as optional arrays aligned with legacy name/reason lines, and transform them together in browser-safe attendance helpers. Why: old records remain compatible and removing a student cannot shift another student's document status.

@@ -5,6 +5,7 @@ import { AutoTextarea } from "@/components/AutoTextarea";
 import { TodoList } from "@/components/TodoList";
 import { moveTodo } from "@/lib/todo-move";
 import { subjectFit } from "@/lib/subject-fit";
+import { dashboardWeeks } from "@/lib/dashboard-view";
 import { useIsMobile } from "@/hooks/use-mobile";
 
 import { useEffect, useMemo, useState } from "react";
@@ -24,6 +25,8 @@ import { loadProgress, saveProgress } from "@/lib/progress-store";
 import { cellKey, MY_CLASS_KEY, normalizeClass, setSubject, subjectFor, YEARLY_KEY, type YCells } from "@/lib/class-sync";
 
 export const Route = createFileRoute("/")({
+  validateSearch: (search: Record<string, unknown>): { view?: string } =>
+    typeof search["view"] === "string" ? { view: search["view"] } : {},
   head: () => ({
     meta: [
       { title: "우리반 주간 대시보드 | 초등 교사 업무·시간표" },
@@ -52,6 +55,8 @@ const mondayOf = (d: Date) => {
 };
 
 function Dashboard() {
+  const { view } = Route.useSearch();
+  const navigate = Route.useNavigate();
   const attendanceStorage = useAttendanceStorage();
   const [store, setStore] = useState<Store>({});
   const [loaded, setLoaded] = useState(false);
@@ -63,6 +68,7 @@ function Dashboard() {
   const [progress, setProgress] = useState<ProgressStore>({});
   const [evalEntries, setEvalEntries] = useState<EvaluationEntry[]>(createDefaultEvaluation);
   const isMobile = useIsMobile();
+  const dayView = isMobile && view !== "week";
   const [day, setDay] = useState(() => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate()); });
 
   useEffect(() => {
@@ -108,9 +114,7 @@ function Dashboard() {
     setProgress(next);
   };
 
-  const weeks = useMemo(() => isMobile ? [[day]] : Array.from({ length: 4 }, (_, w) => Array.from({ length: showWeekend ? 7 : 5 }, (_, i) => {
-    const d = new Date(monday); d.setDate(d.getDate() + w * 7 + i); return d;
-  })), [monday, showWeekend, isMobile, day]);
+  const weeks = useMemo(() => dashboardWeeks(monday, day, isMobile, view, showWeekend), [monday, showWeekend, isMobile, view, day]);
   const days = weeks[0] ?? [];
   const lastWeek = weeks[weeks.length - 1] ?? [];
   const attendanceStore = useMemo(() => attendanceDays(attendanceStorage.state, String(myClass + 1)), [attendanceStorage.state, myClass]);
@@ -131,7 +135,12 @@ function Dashboard() {
   const shift = (w: number) => { const d = new Date(monday); d.setDate(d.getDate() + w * 7); setMonday(d); };
 
   const end = lastWeek[lastWeek.length - 1] ?? monday;
-  const cols = isMobile ? `76px minmax(0, 1fr)` : `120px repeat(${days.length}, minmax(0, 1fr))`;
+  const cols = dayView ? `76px minmax(0, 1fr)` : isMobile ? `76px repeat(${days.length}, 280px)` : `120px repeat(${days.length}, minmax(0, 1fr))`;
+  const changeView = (next: "day" | "week") => {
+    if (next === "week") setMonday(mondayOf(day));
+    else setDay(monday);
+    void navigate({ search: (prev) => ({ ...prev, view: next }), replace: true });
+  };
 
   return (
     <div className="min-h-screen bg-background p-2 sm:p-6">
@@ -140,7 +149,7 @@ function Dashboard() {
         <div>
           <h1 className="font-display text-2xl sm:text-3xl text-foreground">🏫 우리반 주간 대시보드</h1>
           <p className="text-sm text-muted-foreground">
-            {isMobile ? `${day.getFullYear()}년 ${day.getMonth() + 1}월 ${day.getDate()}일 (${DAYS[day.getDay()]})` : <>{monday.getFullYear()}년 {monday.getMonth() + 1}월 {monday.getDate()}일 – {end.getMonth() + 1}월 {end.getDate()}일</>}
+            {dayView ? `${day.getFullYear()}년 ${day.getMonth() + 1}월 ${day.getDate()}일 (${DAYS[day.getDay()]})` : <>{monday.getFullYear()}년 {monday.getMonth() + 1}월 {monday.getDate()}일 – {end.getMonth() + 1}월 {end.getDate()}일</>}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -195,7 +204,10 @@ function Dashboard() {
             <input type="checkbox" className="accent-sky-strong" checked={showWeekend} onChange={(e) => setShowWeekend(e.target.checked)} />
             주말 보기
           </label>
-          {isMobile ? (<>
+          {isMobile && <div role="group" aria-label="대시보드 보기" className="flex rounded-lg border border-sky-mid bg-sky-soft p-1">
+            {(["day", "week"] as const).map((mode) => <button key={mode} aria-pressed={mode === (dayView ? "day" : "week")} onClick={() => changeView(mode)} className={`rounded-md px-3 py-1.5 text-sm font-semibold ${mode === (dayView ? "day" : "week") ? "bg-primary text-primary-foreground" : "text-secondary-foreground"}`}>{mode === "day" ? "하루 보기" : "주간 보기"}</button>)}
+          </div>}
+          {dayView ? (<>
             <NavBtn onClick={() => shiftDay(-1)}>◀ 이전 날</NavBtn>
             <button onClick={() => { const t = new Date(); setDay(new Date(t.getFullYear(), t.getMonth(), t.getDate())); }} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-sm transition hover:opacity-90">오늘</button>
             <NavBtn onClick={() => shiftDay(1)}>다음 날 ▶</NavBtn>
@@ -212,9 +224,11 @@ function Dashboard() {
       {weeks.map((days, wi) => (
       <section key={wi}>
         <h2 className="mb-2 font-display text-lg text-secondary-foreground">
-          {wi === 0 ? "📌 " : ""}{(days[0] ?? monday).getMonth() + 1}월 {(days[0] ?? monday).getDate()}일 {isMobile ? `(${DAYS[(days[0] ?? monday).getDay()]})` : "주간"}
+          {wi === 0 ? "📌 " : ""}{(days[0] ?? monday).getMonth() + 1}월 {(days[0] ?? monday).getDate()}일 {dayView ? `(${DAYS[(days[0] ?? monday).getDay()]})` : "주간"}
         </h2>
-      <div className="overflow-hidden rounded-2xl border bg-card shadow-sm">
+      {isMobile && !dayView && <p className="mb-2 text-xs text-muted-foreground">↔ 표를 좌우로 밀어 이번 주 업무를 확인하세요.</p>}
+      <div role="region" aria-label={dayView ? "하루 업무표" : `주간 업무표 ${wi + 1}`} tabIndex={isMobile && !dayView ? 0 : undefined} className="max-w-full overflow-x-auto">
+      <div className="overflow-hidden rounded-2xl border bg-card shadow-sm" style={isMobile && !dayView ? { width: 76 + days.length * 280 } : undefined}>
         <div className="grid border-b bg-sky-soft" style={{ gridTemplateColumns: cols }}>
           <div className="p-2" />
           {days.map((d) => {
@@ -294,6 +308,7 @@ function Dashboard() {
             ); })}
           </Row>
         ))}
+      </div>
       </div>
       </section>
       ))}
