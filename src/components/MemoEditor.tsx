@@ -122,6 +122,7 @@ export function MemoEditor() {
             ["Tab / Shift+Tab", "들여쓰기 / 내어쓰기"],
             ["↑ / ↓", "위아래 줄로 이동"],
             ["Alt+Shift+↑ / ↓", "줄 순서 옮기기"],
+            ["Shift+↑ / ↓", "여러 줄 선택 (Delete 삭제 · Tab 들여쓰기 · Ctrl+C 복사)"],
             ["Ctrl(⌘)+Enter", "체크 완료 · 토글 접기"],
           ].map(([keys, label]) => (
             <span key={keys}><kbd className="rounded border border-sky-mid bg-background px-1 font-sans text-foreground">{keys}</kbd> {label}</span>

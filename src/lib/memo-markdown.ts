@@ -75,3 +75,14 @@ export function moveBlock(lines: string[], idx: number, dir: -1 | 1) {
   }
   return { lines: order.map(i => lines[i] ?? ''), idx: next, order };
 }
+
+/** Indents or outdents every line from `from` to `to`; blank lines stay blank when indenting. */
+export function indentLines(lines: string[], from: number, to: number, out: boolean) {
+  return lines.map((line, i) => i < from || i > to ? line : out ? line.replace(/^(  |\t| )/, '') : line.trim() === '' ? line : '  ' + line);
+}
+/** Removes the lines from `from` to `to`, always leaving at least one empty line to type in. */
+export function removeLines(lines: string[], from: number, to: number) {
+  const next = [...lines];
+  next.splice(from, to - from + 1);
+  return next.length ? next : [''];
+}

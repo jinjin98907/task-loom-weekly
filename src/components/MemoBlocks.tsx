@@ -1,7 +1,7 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import { AutoTextarea } from './AutoTextarea';
 import { parseLines, visibleLines } from '@/lib/memos';
-import { blockPrefixes, changeBlock, editBlock, moveBlock, readBlock, splitBlock, toggleTodo, type BlockKind } from '@/lib/memo-markdown';
+import { blockPrefixes, changeBlock, editBlock, indentLines, moveBlock, readBlock, removeLines, splitBlock, toggleTodo, type BlockKind } from '@/lib/memo-markdown';
 
 const commands: { label: string; kind: BlockKind | 'page' }[] = [
   { label: '본문', kind: 'text' }, { label: '토글', kind: 'toggle' },
@@ -12,7 +12,7 @@ const commands: { label: string; kind: BlockKind | 'page' }[] = [
 
 const mirrored = ['font-family', 'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'padding-top', 'padding-left', 'padding-right', 'border-left-width', 'border-left-style', 'box-sizing', 'white-space', 'word-break', 'overflow-wrap'];
 /** Whether the caret is on the first or last displayed line of a block whose text may wrap. */
-function caretEdges(el: HTMLTextAreaElement) {
+function caretEdges(el: HTMLTextAreaElement, pos = el.selectionStart) {
   const cs = getComputedStyle(el);
   const mirror = document.createElement('div');
   for (const name of mirrored) mirror.style.setProperty(name, cs.getPropertyValue(name));
@@ -20,7 +20,7 @@ function caretEdges(el: HTMLTextAreaElement) {
   mirror.style.width = `${el.getBoundingClientRect().width}px`;
   const mark = () => { const s = document.createElement('span'); s.textContent = '\u200b'; return s; };
   const [start, caret, end] = [mark(), mark(), mark()];
-  mirror.append(start, el.value.slice(0, el.selectionStart), caret, el.value.slice(el.selectionStart), end);
+  mirror.append(start, el.value.slice(0, pos), caret, el.value.slice(pos), end);
   document.body.append(mirror);
   const edges = { first: caret.offsetTop <= start.offsetTop, last: caret.offsetTop >= end.offsetTop };
   mirror.remove();
@@ -51,6 +51,54 @@ export function MemoBlocks({ text, onChange, onAddPage }: { text: string; onChan
     const next = [...lines]; next.splice(idx, remove, ...added);
     onChange(next.join('\n')); setClosed(new Set()); focus(Math.max(0, to), pos);
   };
+  /** Whole-line selection made with Shift+↑↓: line indexes of where it started and where it reaches. */
+  const [sel, setSel] = useState<{ anchor: number; head: number } | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const selA = sel ? rows.findIndex(r => r.idx === sel.anchor) : -1;
+  const selH = sel ? rows.findIndex(r => r.idx === sel.head) : -1;
+  const range = sel && selA >= 0 && selH >= 0 ? { from: Math.min(selA, selH), to: Math.max(selA, selH) } : null;
+  // Lines covered by the selection, including lines hidden inside a folded toggle at its end.
+  const firstLine = range ? rows[range.from]?.idx ?? 0 : 0;
+  const lastLine = range ? (rows[range.to + 1]?.idx ?? lines.length) - 1 : -1;
+  const select = (anchor: number, head = anchor) => { setSel({ anchor, head }); box.current?.focus({ preventScroll: true }); };
+  const removeSelected = () => {
+    const next = removeLines(lines, firstLine, lastLine);
+    onChange(next.join('\n')); setClosed(new Set()); setSel(null); focus(Math.min(firstLine, next.length - 1), 0);
+  };
+  const selectKeys = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!sel || !range || e.target !== e.currentTarget) return;
+    const mod = e.ctrlKey || e.metaKey;
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      const up = e.key === 'ArrowUp';
+      if (e.shiftKey) {
+        const target = e.altKey || mod ? undefined : rows[selH + (up ? -1 : 1)];
+        if (target) { setSel({ anchor: sel.anchor, head: target.idx }); refs.current.get(target.idx)?.scrollIntoView({ block: 'nearest' }); }
+      } else {
+        const edge = rows[up ? range.from : range.to];
+        setSel(null); if (edge) focus(edge.idx, up ? 0 : undefined);
+      }
+    } else if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); removeSelected(); }
+    else if (e.key === 'Tab') { e.preventDefault(); onChange(indentLines(lines, firstLine, lastLine, e.shiftKey).join('\n')); }
+    else if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); setSel(null); focus(sel.head); }
+    else if (mod && e.key.toLowerCase() === 'a') {
+      e.preventDefault();
+      const [first, last] = [rows[0], rows[rows.length - 1]];
+      if (first && last) setSel({ anchor: first.idx, head: last.idx });
+    }
+  };
+  const copySelected = (e: ClipboardEvent<HTMLDivElement>, cut: boolean) => {
+    if (!range || e.target !== e.currentTarget) return;
+    e.preventDefault();
+    e.clipboardData.setData('text/plain', lines.slice(firstLine, lastLine + 1).join('\n'));
+    if (cut) removeSelected();
+  };
+  /** Shift+↑↓ at the top or bottom edge of a block's text starts selecting whole lines. */
+  const startSelect = (e: KeyboardEvent<HTMLElement>, idx: number, atEdge: (up: boolean) => boolean) => {
+    if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || !e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return false;
+    if (atEdge(e.key === 'ArrowUp')) { e.preventDefault(); select(idx); }
+    return true;
+  };
   const flip = (idx: number) => setClosed(s => { const next = new Set(s); if (next.has(idx)) next.delete(idx); else next.add(idx); return next; });
   const apply = (idx: number, kind: BlockKind | 'page') => {
     const block = readBlock(lines[idx] ?? '');
@@ -78,15 +126,21 @@ export function MemoBlocks({ text, onChange, onAddPage }: { text: string; onChan
     focus(moved.idx, pos);
     return true;
   };
-  return <div className="min-h-[40vh] py-2" aria-label="메모 본문">
-    {rows.map(row => {
+  return <div ref={box} tabIndex={-1} className="min-h-[40vh] py-2 outline-hidden" aria-label="메모 본문"
+    onKeyDown={selectKeys} onCopy={e => copySelected(e, false)} onCut={e => copySelected(e, true)}
+    onBlur={e => { if (e.target === e.currentTarget) setSel(null); }}>
+    {rows.map((row, at) => {
+      const picked = range !== null && at >= range.from && at <= range.to;
       const raw = lines[row.idx] ?? '';
       const block = readBlock(raw);
       const indentStyle = { marginLeft: Math.min(row.depth, 12) * 16 };
       if (block.kind === 'divider') return <div key={row.idx} ref={setRef(row.idx)} tabIndex={0} role="separator" aria-label={`구분선 ${row.idx + 1}`}
-        className="cursor-pointer rounded-md px-1 py-3 outline-none focus:bg-sky-soft/60" style={indentStyle}
+        data-selected={picked || undefined}
+        className={`cursor-pointer rounded-md px-1 py-3 outline-none focus:bg-sky-soft/60 ${picked ? 'bg-sky-mid/60' : ''}`} style={indentStyle}
+        onFocus={() => setSel(null)}
         onKeyDown={e => {
           if (moveKeys(e, row.idx)) return;
+          if (startSelect(e, row.idx, () => true)) return;
           if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); if (e.key === 'ArrowUp') go(row.idx, -1); else go(row.idx, 1, 0); }
           else if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); splice(row.idx, 1, [], row.idx - 1); }
           else if (e.key === 'Enter') { e.preventDefault(); splice(row.idx + 1, 0, [block.indent], row.idx + 1, 0); }
@@ -94,7 +148,7 @@ export function MemoBlocks({ text, onChange, onAddPage }: { text: string; onChan
       const menu = focused === row.idx && dismissed !== row.idx && block.content.startsWith('/');
       const options = commands.filter(c => c.label.includes(block.content.slice(1).trim()));
       const style = block.kind === 'h1' ? 'text-2xl font-bold' : block.kind === 'h2' ? 'text-xl font-bold' : block.kind === 'h3' ? 'text-lg font-semibold' : block.kind === 'quote' ? 'border-l-2 border-primary/50 pl-2 text-sm text-muted-foreground' : 'text-sm';
-      return <div key={row.idx} className="relative flex min-w-0 items-start gap-1 rounded-md focus-within:bg-sky-soft/30" style={indentStyle}>
+      return <div key={row.idx} data-selected={picked || undefined} className={`relative flex min-w-0 items-start gap-1 rounded-md focus-within:bg-sky-soft/30 ${picked ? 'bg-sky-mid/60' : ''}`} style={indentStyle}>
         <div className="flex w-6 shrink-0 justify-center pt-1.5">
           {block.kind === 'toggle' ? <button type="button" aria-label={`${closed.has(row.idx) ? '펼치기' : '접기'}: ${block.content || '토글'}`} aria-expanded={!closed.has(row.idx)} className="text-xs text-muted-foreground" onClick={() => flip(row.idx)}>{closed.has(row.idx) ? '▶' : '▼'}</button>
           : block.kind === 'todo' ? <input type="checkbox" aria-label={`완료: ${block.content || '할 일'}`} checked={block.checked} onChange={() => replace(row.idx, toggleTodo(raw))} className="accent-primary" />
@@ -104,7 +158,7 @@ export function MemoBlocks({ text, onChange, onAddPage }: { text: string; onChan
           aria-label={`메모 블록 ${row.idx + 1}`} value={block.content}
           placeholder={row.idx === 0 ? '내용을 입력하세요. / 로 메뉴 열기' : '내용 입력 또는 /'}
           className={`min-w-0 flex-1 resize-none overflow-hidden bg-transparent px-1 py-1 leading-relaxed text-foreground outline-none ${style} ${block.checked ? 'text-muted-foreground line-through' : ''}`}
-          onFocus={() => { setFocused(row.idx); setMenuIndex(0); }}
+          onFocus={() => { setFocused(row.idx); setMenuIndex(0); setSel(null); }}
           onChange={e => {
             const next = editBlock(raw, e.target.value);
             setDismissed(null); setMenuIndex(0);
@@ -122,6 +176,8 @@ export function MemoBlocks({ text, onChange, onAddPage }: { text: string; onChan
               return;
             }
             if (moveKeys(e, row.idx, el.selectionStart)) return;
+            // Inside wrapped text Shift+↑↓ keeps selecting characters until it reaches the block's edge.
+            if (startSelect(e, row.idx, up => { const edges = caretEdges(el, el.selectionDirection === 'backward' ? el.selectionStart : el.selectionEnd); return up ? edges.first : edges.last; })) return;
             if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
               if (el.selectionStart !== el.selectionEnd) return;
               const up = e.key === 'ArrowUp';

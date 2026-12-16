@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changeBlock, editBlock, moveBlock, readBlock, splitBlock, toggleTodo } from './memo-markdown';
+import { changeBlock, editBlock, moveBlock, indentLines, removeLines, readBlock, splitBlock, toggleTodo } from './memo-markdown';
 describe('smart memo markdown', () => {
   it.each([['> ', 'toggle'], ['# ', 'h1'], ['## ', 'h2'], ['### ', 'h3'], ['- ', 'bullet'], ['* ', 'bullet'], ['[] ', 'todo'], ['[ ] ', 'todo']])('converts %s after Space', (prefix, kind) => {
     expect(readBlock(prefix + '내용').kind).toBe(kind);
@@ -40,5 +40,13 @@ describe('smart memo markdown', () => {
   it('does not move past the first or last line', () => {
     expect(moveBlock(['가', '나'], 0, -1)).toBeNull();
     expect(moveBlock(['가', '> 나', '  나1'], 1, 1)).toBeNull();
+  });
+  it('indents and outdents only the selected lines', () => {
+    expect(indentLines(['a', 'b', '', 'c'], 1, 3, false)).toEqual(['a', '  b', '', '  c']);
+    expect(indentLines(['  a', '  b', 'c'], 0, 1, true)).toEqual(['a', 'b', 'c']);
+  });
+  it('removes the selected lines and keeps one empty line', () => {
+    expect(removeLines(['a', 'b', 'c'], 0, 1)).toEqual(['c']);
+    expect(removeLines(['a', 'b'], 0, 1)).toEqual(['']);
   });
 });
