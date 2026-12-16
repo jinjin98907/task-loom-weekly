@@ -114,10 +114,15 @@ export function MemoEditor() {
             ["# / ## / ### + Space", "제목"],
             ["- / * + Space", "목록"],
             ["[] + Space", "체크박스"],
+            ['" + Space', "인용"],
+            ["---", "구분선"],
             ["/", "명령어 메뉴"],
             ["Enter", "다음 블록"],
             ["Shift+Enter", "일반 줄 추가"],
             ["Tab / Shift+Tab", "들여쓰기 / 내어쓰기"],
+            ["↑ / ↓", "위아래 줄로 이동"],
+            ["Alt+Shift+↑ / ↓", "줄 순서 옮기기"],
+            ["Ctrl(⌘)+Enter", "체크 완료 · 토글 접기"],
           ].map(([keys, label]) => (
             <span key={keys}><kbd className="rounded border border-sky-mid bg-background px-1 font-sans text-foreground">{keys}</kbd> {label}</span>
           ))}

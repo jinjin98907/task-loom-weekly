@@ -1,20 +1,38 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { AutoTextarea } from './AutoTextarea';
 import { parseLines, visibleLines } from '@/lib/memos';
-import { blockPrefixes, changeBlock, editBlock, readBlock, splitBlock, type BlockKind } from '@/lib/memo-markdown';
+import { blockPrefixes, changeBlock, editBlock, moveBlock, readBlock, splitBlock, toggleTodo, type BlockKind } from '@/lib/memo-markdown';
 
 const commands: { label: string; kind: BlockKind | 'page' }[] = [
   { label: '본문', kind: 'text' }, { label: '토글', kind: 'toggle' },
   { label: '제목 1', kind: 'h1' }, { label: '제목 2', kind: 'h2' }, { label: '제목 3', kind: 'h3' },
-  { label: '글머리 목록', kind: 'bullet' }, { label: '체크박스', kind: 'todo' }, { label: '하위 페이지', kind: 'page' },
+  { label: '글머리 목록', kind: 'bullet' }, { label: '체크박스', kind: 'todo' },
+  { label: '인용', kind: 'quote' }, { label: '구분선', kind: 'divider' }, { label: '하위 페이지', kind: 'page' },
 ];
+
+const mirrored = ['font-family', 'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'padding-top', 'padding-left', 'padding-right', 'border-left-width', 'border-left-style', 'box-sizing', 'white-space', 'word-break', 'overflow-wrap'];
+/** Whether the caret is on the first or last displayed line of a block whose text may wrap. */
+function caretEdges(el: HTMLTextAreaElement) {
+  const cs = getComputedStyle(el);
+  const mirror = document.createElement('div');
+  for (const name of mirrored) mirror.style.setProperty(name, cs.getPropertyValue(name));
+  mirror.style.position = 'absolute'; mirror.style.visibility = 'hidden'; mirror.style.left = '-9999px'; mirror.style.top = '0';
+  mirror.style.width = `${el.getBoundingClientRect().width}px`;
+  const mark = () => { const s = document.createElement('span'); s.textContent = '\u200b'; return s; };
+  const [start, caret, end] = [mark(), mark(), mark()];
+  mirror.append(start, el.value.slice(0, el.selectionStart), caret, el.value.slice(el.selectionStart), end);
+  document.body.append(mirror);
+  const edges = { first: caret.offsetTop <= start.offsetTop, last: caret.offsetTop >= end.offsetTop };
+  mirror.remove();
+  return edges;
+}
 
 export function MemoBlocks({ text, onChange, onAddPage }: { text: string; onChange: (text: string) => void; onAddPage: () => void }) {
   const [closed, setClosed] = useState<Set<number>>(new Set());
   const [focused, setFocused] = useState<number | null>(null);
   const [menuIndex, setMenuIndex] = useState(0);
   const [dismissed, setDismissed] = useState<number | null>(null);
-  const refs = useRef(new Map<number, HTMLTextAreaElement>());
+  const refs = useRef(new Map<number, HTMLElement>());
   const [focusTarget, setFocusTarget] = useState<{ idx: number; pos?: number } | null>(null);
   const lines = text.split('\n');
   const rows = visibleLines(parseLines(text), closed);
@@ -22,34 +40,78 @@ export function MemoBlocks({ text, onChange, onAddPage }: { text: string; onChan
   useLayoutEffect(() => {
     if (!focusTarget) return;
     const el = refs.current.get(focusTarget.idx);
-    if (el) { el.focus(); const p = focusTarget.pos ?? el.value.length; el.setSelectionRange(p, p); }
+    if (!el) return;
+    el.focus();
+    if (el instanceof HTMLTextAreaElement) { const p = Math.min(focusTarget.pos ?? el.value.length, el.value.length); el.setSelectionRange(p, p); }
   }, [focusTarget]);
+  const setRef = (idx: number) => (el: HTMLElement | null) => { if (el) refs.current.set(idx, el); else refs.current.delete(idx); };
   const replace = (idx: number, raw: string) => onChange(lines.map((line, i) => i === idx ? raw : line).join('\n'));
+  /** Replaces `remove` lines at idx with `added`, then puts the caret on line `to`. */
+  const splice = (idx: number, remove: number, added: string[], to: number, pos?: number) => {
+    const next = [...lines]; next.splice(idx, remove, ...added);
+    onChange(next.join('\n')); setClosed(new Set()); focus(Math.max(0, to), pos);
+  };
+  const flip = (idx: number) => setClosed(s => { const next = new Set(s); if (next.has(idx)) next.delete(idx); else next.add(idx); return next; });
   const apply = (idx: number, kind: BlockKind | 'page') => {
     const block = readBlock(lines[idx] ?? '');
-    replace(idx, block.indent + (kind === 'page' ? '' : blockPrefixes[kind]));
     setDismissed(null); setMenuIndex(0);
+    if (kind === 'divider') { splice(idx, 1, [block.indent + blockPrefixes.divider, block.indent], idx + 1, 0); return; }
+    replace(idx, block.indent + (kind === 'page' ? '' : blockPrefixes[kind]));
     if (kind === 'page') onAddPage(); else focus(idx, 0);
+  };
+  /** Moves the caret to the block shown above or below; false when there is none. */
+  const go = (idx: number, dir: -1 | 1, pos?: number) => {
+    const at = rows.findIndex(r => r.idx === idx);
+    const target = at < 0 ? undefined : rows[at + dir];
+    if (!target) return false;
+    focus(target.idx, pos);
+    return true;
+  };
+  /** Alt/Ctrl(⌘)+Shift+↑↓ carries the block, and the lines indented under it, up or down. */
+  const moveKeys = (e: KeyboardEvent<HTMLElement>, idx: number, pos?: number) => {
+    if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || !e.shiftKey || !(e.altKey || e.ctrlKey || e.metaKey)) return false;
+    e.preventDefault();
+    const moved = moveBlock(lines, idx, e.key === 'ArrowUp' ? -1 : 1);
+    if (!moved) return true;
+    onChange(moved.lines.join('\n'));
+    setClosed(s => new Set(moved.order.flatMap((old, i) => s.has(old) ? [i] : [])));
+    focus(moved.idx, pos);
+    return true;
   };
   return <div className="min-h-[40vh] py-2" aria-label="메모 본문">
     {rows.map(row => {
       const raw = lines[row.idx] ?? '';
       const block = readBlock(raw);
+      const indentStyle = { marginLeft: Math.min(row.depth, 12) * 16 };
+      if (block.kind === 'divider') return <div key={row.idx} ref={setRef(row.idx)} tabIndex={0} role="separator" aria-label={`구분선 ${row.idx + 1}`}
+        className="cursor-pointer rounded-md px-1 py-3 outline-none focus:bg-sky-soft/60" style={indentStyle}
+        onKeyDown={e => {
+          if (moveKeys(e, row.idx)) return;
+          if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); if (e.key === 'ArrowUp') go(row.idx, -1); else go(row.idx, 1, 0); }
+          else if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); splice(row.idx, 1, [], row.idx - 1); }
+          else if (e.key === 'Enter') { e.preventDefault(); splice(row.idx + 1, 0, [block.indent], row.idx + 1, 0); }
+        }}><hr className="border-sky-mid" /></div>;
       const menu = focused === row.idx && dismissed !== row.idx && block.content.startsWith('/');
       const options = commands.filter(c => c.label.includes(block.content.slice(1).trim()));
-      const style = block.kind === 'h1' ? 'text-2xl font-bold' : block.kind === 'h2' ? 'text-xl font-bold' : block.kind === 'h3' ? 'text-lg font-semibold' : 'text-sm';
-      return <div key={row.idx} className="relative flex min-w-0 items-start gap-1 rounded-md focus-within:bg-sky-soft/30" style={{ marginLeft: Math.min(row.depth, 12) * 16 }}>
+      const style = block.kind === 'h1' ? 'text-2xl font-bold' : block.kind === 'h2' ? 'text-xl font-bold' : block.kind === 'h3' ? 'text-lg font-semibold' : block.kind === 'quote' ? 'border-l-2 border-primary/50 pl-2 text-sm text-muted-foreground' : 'text-sm';
+      return <div key={row.idx} className="relative flex min-w-0 items-start gap-1 rounded-md focus-within:bg-sky-soft/30" style={indentStyle}>
         <div className="flex w-6 shrink-0 justify-center pt-1.5">
-          {block.kind === 'toggle' ? <button type="button" aria-label={`${closed.has(row.idx) ? '펼치기' : '접기'}: ${block.content || '토글'}`} aria-expanded={!closed.has(row.idx)} className="text-xs text-muted-foreground" onClick={() => setClosed(s => { const next = new Set(s); next.has(row.idx) ? next.delete(row.idx) : next.add(row.idx); return next; })}>{closed.has(row.idx) ? '▶' : '▼'}</button>
-          : block.kind === 'todo' ? <input type="checkbox" aria-label={`완료: ${block.content || '할 일'}`} checked={block.checked} onChange={e => replace(row.idx, block.indent + (e.target.checked ? '[x] ' : '[ ] ') + block.content)} className="accent-primary" />
+          {block.kind === 'toggle' ? <button type="button" aria-label={`${closed.has(row.idx) ? '펼치기' : '접기'}: ${block.content || '토글'}`} aria-expanded={!closed.has(row.idx)} className="text-xs text-muted-foreground" onClick={() => flip(row.idx)}>{closed.has(row.idx) ? '▶' : '▼'}</button>
+          : block.kind === 'todo' ? <input type="checkbox" aria-label={`완료: ${block.content || '할 일'}`} checked={block.checked} onChange={() => replace(row.idx, toggleTodo(raw))} className="accent-primary" />
           : block.kind === 'bullet' ? <span aria-hidden="true">•</span> : null}
         </div>
-        <AutoTextarea rows={1} ref={el => { if (el) refs.current.set(row.idx, el); else refs.current.delete(row.idx); }}
+        <AutoTextarea rows={1} ref={setRef(row.idx)}
           aria-label={`메모 블록 ${row.idx + 1}`} value={block.content}
           placeholder={row.idx === 0 ? '내용을 입력하세요. / 로 메뉴 열기' : '내용 입력 또는 /'}
           className={`min-w-0 flex-1 resize-none overflow-hidden bg-transparent px-1 py-1 leading-relaxed text-foreground outline-none ${style} ${block.checked ? 'text-muted-foreground line-through' : ''}`}
           onFocus={() => { setFocused(row.idx); setMenuIndex(0); }}
-          onChange={e => { replace(row.idx, editBlock(raw, e.target.value)); setDismissed(null); setMenuIndex(0); }}
+          onChange={e => {
+            const next = editBlock(raw, e.target.value);
+            setDismissed(null); setMenuIndex(0);
+            // Typing --- turns the line into a divider and continues on a new line below it.
+            if (block.kind === 'text' && readBlock(next).kind === 'divider') splice(row.idx, 1, [next, block.indent], row.idx + 1, 0);
+            else replace(row.idx, next);
+          }}
           onKeyDown={e => {
             if (e.nativeEvent.isComposing || e.keyCode === 229) return;
             const el = e.currentTarget;
@@ -57,6 +119,14 @@ export function MemoBlocks({ text, onChange, onAddPage }: { text: string; onChan
               e.preventDefault();
               if (e.key === 'Enter') { const command = options[menuIndex % options.length]; if (command) apply(row.idx, command.kind); }
               else setMenuIndex(i => (i + (e.key === 'ArrowDown' ? 1 : options.length - 1)) % options.length);
+              return;
+            }
+            if (moveKeys(e, row.idx, el.selectionStart)) return;
+            if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+              if (el.selectionStart !== el.selectionEnd) return;
+              const up = e.key === 'ArrowUp';
+              const edges = caretEdges(el);
+              if ((up ? edges.first : edges.last) && go(row.idx, up ? -1 : 1, el.selectionStart)) e.preventDefault();
               return;
             }
             if (e.key === 'Escape') { setDismissed(row.idx); return; }
@@ -67,18 +137,24 @@ export function MemoBlocks({ text, onChange, onAddPage }: { text: string; onChan
             if (e.key === 'Tab') {
               e.preventDefault(); replace(row.idx, e.shiftKey ? raw.replace(/^(  |\t| )/, '') : '  ' + raw); focus(row.idx, el.selectionStart); return;
             }
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+              e.preventDefault();
+              if (block.kind === 'todo') replace(row.idx, toggleTodo(raw)); else if (block.kind === 'toggle') flip(row.idx);
+              return;
+            }
             if (e.key === 'Enter') {
               e.preventDefault();
               const [left, right] = e.shiftKey ? [block.indent + block.prefix + block.content.slice(0, el.selectionStart), block.indent + block.content.slice(el.selectionEnd)] : splitBlock(raw, el.selectionStart, el.selectionEnd);
-              const next = [...lines]; next.splice(row.idx, 1, left, ...(right === null ? [] : [right]));
-              onChange(next.join('\n')); setClosed(new Set()); focus(right === null ? row.idx : row.idx + 1, 0); return;
+              splice(row.idx, 1, [left, ...(right === null ? [] : [right])], right === null ? row.idx : row.idx + 1, 0); return;
             }
             if (e.key === 'Backspace' && el.selectionStart === 0 && el.selectionEnd === 0) {
               if (block.prefix) { e.preventDefault(); replace(row.idx, block.indent + block.content); focus(row.idx, 0); }
               else if (block.indent) { e.preventDefault(); replace(row.idx, raw.replace(/^(  |\t| )/, '')); focus(row.idx, 0); }
               else if (row.idx > 0) {
-                e.preventDefault(); const prev = readBlock(lines[row.idx - 1] ?? ''); const next = [...lines];
-                next.splice(row.idx - 1, 2, (lines[row.idx - 1] ?? '') + block.content); onChange(next.join('\n')); setClosed(new Set()); focus(row.idx - 1, prev.content.length);
+                e.preventDefault(); const prev = readBlock(lines[row.idx - 1] ?? '');
+                // A divider above is removed rather than merged into the text.
+                if (prev.kind === 'divider') splice(row.idx - 1, 1, [], row.idx - 1, 0);
+                else splice(row.idx - 1, 2, [(lines[row.idx - 1] ?? '') + block.content], row.idx - 1, prev.content.length);
               }
             }
           }} />

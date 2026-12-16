@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changeBlock, editBlock, readBlock, splitBlock } from './memo-markdown';
+import { changeBlock, editBlock, moveBlock, readBlock, splitBlock, toggleTodo } from './memo-markdown';
 describe('smart memo markdown', () => {
   it.each([['> ', 'toggle'], ['# ', 'h1'], ['## ', 'h2'], ['### ', 'h3'], ['- ', 'bullet'], ['* ', 'bullet'], ['[] ', 'todo'], ['[ ] ', 'todo']])('converts %s after Space', (prefix, kind) => {
     expect(readBlock(prefix + '내용').kind).toBe(kind);
@@ -13,4 +13,32 @@ describe('smart memo markdown', () => {
   it('continues todos unchecked', () => { expect(splitBlock('[x] 완료', 2)).toEqual(['[x] 완료', '[ ] ']); });
   it('exits an empty formatted block without adding a line', () => { expect(splitBlock('  - ', 0)).toEqual(['  ', null]); });
   it('changes type preserving content and indentation', () => { expect(changeBlock('  ## 수업', 'toggle')).toBe('  > 수업'); });
+  it.each(['" ', '| '])('reads %s as a quote and continues it on Enter', prefix => {
+    expect(readBlock(prefix + '말')).toMatchObject({ kind: 'quote', content: '말' });
+    expect(splitBlock(prefix + '말', 1)).toEqual([prefix + '말', '" ']);
+  });
+  it('reads three dashes as a divider, keeping indentation', () => {
+    expect(readBlock('  ---')).toMatchObject({ kind: 'divider', indent: '  ', content: '' });
+    expect(readBlock('--- 메모').kind).toBe('text');
+    expect(changeBlock('  내용', 'divider')).toBe('  ---');
+  });
+  it('checks and unchecks only checkbox lines', () => {
+    expect(toggleTodo('  [ ] 숙제')).toBe('  [x] 숙제');
+    expect(toggleTodo('[x] 숙제')).toBe('[ ] 숙제');
+    expect(toggleTodo('- 숙제')).toBe('- 숙제');
+  });
+  it('moves a line up past the line above', () => {
+    expect(moveBlock(['가', '나', '다'], 2, -1)).toMatchObject({ lines: ['가', '다', '나'], idx: 1, order: [0, 2, 1] });
+  });
+  it('moves a toggle down together with its indented lines, past the next block and its lines', () => {
+    const lines = ['> 가', '  가1', '> 나', '  나1', '다'];
+    expect(moveBlock(lines, 0, 1)).toMatchObject({ lines: ['> 나', '  나1', '> 가', '  가1', '다'], idx: 2 });
+  });
+  it('moves a line up above the whole block before it', () => {
+    expect(moveBlock(['> 가', '  가1', '', '  가2', '나'], 4, -1)).toMatchObject({ lines: ['나', '> 가', '  가1', '', '  가2'], idx: 0 });
+  });
+  it('does not move past the first or last line', () => {
+    expect(moveBlock(['가', '나'], 0, -1)).toBeNull();
+    expect(moveBlock(['가', '> 나', '  나1'], 1, 1)).toBeNull();
+  });
 });
