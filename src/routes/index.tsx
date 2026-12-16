@@ -11,7 +11,8 @@ import { useAttendanceStorage } from "@/components/AttendanceProvider";
 import { AttendanceBackupPanel } from "@/components/AttendanceBackupPanel";
 import { attendanceDays, stripAttendance, type AttendanceState } from "@/lib/attendance-storage/model";
 import { readAttendanceState } from "@/lib/attendance-storage/db";
-import { normalizeNotices, type Todo } from "@/lib/day-data";
+import { newTodoId, normalizeNotices, type Todo } from "@/lib/day-data";
+import { copyDay, isEmptyDay, isEmptyPeriod, pasteDay, pastePeriods, periodClipText, periodConflicts, type DayClip, type PeriodClip } from "@/lib/dashboard-clipboard";
 import { normalizeRules, styleFor, type ColorRule } from "@/lib/keyword-colors";
 import { AttendanceCell, PeriodCell, TodoCell, type DashboardActions, type DayData } from "@/components/DashboardCells";
 import { createDefaultEvaluation, EVALUATION_KEY, loadEvaluation, saveEvaluation, setEvaluationCompleted, type EvaluationEntry } from "@/lib/evaluation";
@@ -36,6 +37,9 @@ export const Route = createFileRoute("/")({
 });
 
 type Store = Record<string, DayData>;
+// 복사해 둔 교시 또는 하루 일정. 이 화면을 여는 동안만 기억하며 출결은 담지 않는다.
+type Clip = { kind: "period"; text: string; data: PeriodClip } | { kind: "day"; source: string; data: DayClip };
+const PERIODS = [0, 1, 2, 3, 4, 5];
 
 const KEY = "teacher-dashboard-v1";
 const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
@@ -67,6 +71,7 @@ function Dashboard() {
   const [myClass, setMyClass] = useState(0);
   const [progress, setProgress] = useState<ProgressStore>({});
   const [evalEntries, setEvalEntries] = useState<EvaluationEntry[]>(createDefaultEvaluation);
+  const [clip, setClip] = useState<Clip | null>(null);
   const isMobile = useIsMobile();
   const dayView = isMobile && view !== "week";
   const [day, setDay] = useState(() => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate()); });
@@ -142,6 +147,29 @@ function Dashboard() {
     delete base.notice; // 예전 형식(긴 글 한 칸)은 항목 목록으로 옮겼으니 지운다
     return { ...s, [k]: fn(base) };
   });
+  const subjectsOf = (k: string) => { const d = get(k); return PERIODS.map((p) => subjectFor(yCells, k, myClass, p, d.periods[p] ?? "")); };
+  /** 내용이 있는 복사 교시를 날짜 k에 넣는다. 다른 내용이 있던 교시는 먼저 물어본다. */
+  const applyPeriods = (k: string, list: (PeriodClip | undefined)[], question: (n: number) => string, extra?: (d: DayData) => DayData) => {
+    const lost = periodConflicts(list, subjectsOf(k), get(k).details ?? []);
+    if (lost && !confirm(question(lost))) return;
+    let cur: YCells = {};
+    try { cur = JSON.parse(localStorage.getItem(YEARLY_KEY) || "{}"); } catch {}
+    let next = cur;
+    list.forEach((c, p) => { if (c && !isEmptyPeriod(c)) next = setSubject(next, k, myClass, p, c.subject); });
+    if (next !== cur) { localStorage.setItem(YEARLY_KEY, JSON.stringify(next)); setYCells(next); }
+    update(k, (d) => pastePeriods(extra ? extra(d) : d, list));
+  };
+  const copyDayAt = (k: string) => {
+    const data = copyDay(get(k), subjectsOf(k));
+    if (isEmptyDay(data)) { alert("이 날짜에는 복사할 내용이 없어요."); return; }
+    setClip({ kind: "day", source: k, data });
+  };
+  const pasteDayAt = (k: string) => {
+    if (clip?.kind !== "day") return;
+    const { todos, times, notices } = clip.data;
+    applyPeriods(k, clip.data.periods, (n) => `이 날짜의 ${n}개 교시에 이미 다른 내용이 있어요. 복사한 내용으로 바꿀까요?`,
+      (d) => pasteDay(d, { todos, times, notices, periods: [] }, newTodoId));
+  };
   const shift = (w: number) => { const d = new Date(monday); d.setDate(d.getDate() + w * 7); setMonday(d); };
 
   // 칸마다 새 함수를 넘기면 글자 하나 칠 때마다 표 전체가 다시 그려진다. 고정된 묶음 하나만 넘긴다.
@@ -154,6 +182,19 @@ function Dashboard() {
     setLesson: (k, p, subj, seq) => updateProgress((o) => setSlotLesson(o, slots, slotKey(k, p), subj, seq)),
     toggleSkip: (k, p, subj) => updateProgress((o) => toggleSkip(o, slotKey(k, p), subj)),
     toggleEvaluation: (id, done) => { const next = setEvaluationCompleted(loadEvaluation(localStorage), id, done); saveEvaluation(next); setEvalEntries(next); },
+    copyPeriod: (k, p) => {
+      const d = get(k);
+      const data: PeriodClip = { subject: subjectsOf(k)[p] ?? "", detail: d.details?.[p] ?? "", evalId: d.evals?.[p] ?? "" };
+      if (isEmptyPeriod(data)) return null;
+      const text = periodClipText(data);
+      setClip({ kind: "period", text, data });
+      return text;
+    },
+    pastePeriod: (k, p, text) => {
+      if (clip?.kind !== "period" || (text !== undefined && text.replace(/\r\n?/g, "\n") !== clip.text)) return false;
+      applyPeriods(k, PERIODS.map((i) => (i === p ? clip.data : undefined)), () => `${p + 1}교시에 이미 다른 내용이 있어요. 복사한 내용으로 바꿀까요?`);
+      return true;
+    },
   };
   const actions = useMemo<DashboardActions>(() => ({
     updateDay: (k, fn) => latest.current?.updateDay(k, fn),
@@ -163,6 +204,8 @@ function Dashboard() {
     setLesson: (k, p, subj, seq) => latest.current?.setLesson(k, p, subj, seq),
     toggleSkip: (k, p, subj) => latest.current?.toggleSkip(k, p, subj),
     toggleEvaluation: (id, done) => latest.current?.toggleEvaluation(id, done),
+    copyPeriod: (k, p) => latest.current?.copyPeriod(k, p) ?? null,
+    pastePeriod: (k, p, text) => latest.current?.pastePeriod(k, p, text) ?? false,
   }), []);
 
   const end = lastWeek[lastWeek.length - 1] ?? monday;
@@ -263,10 +306,18 @@ function Dashboard() {
         <div className="grid border-b bg-sky-soft" style={{ gridTemplateColumns: cols }}>
           <div className="p-2" />
           {days.map((d) => {
-            const isToday = keyOf(d) === todayKey;
+            const k = keyOf(d);
+            const isToday = k === todayKey;
+            const label = `${d.getMonth() + 1}월 ${d.getDate()}일`;
+            const copied = clip?.kind === "day" && clip.source === k;
+            const dayBtn = "rounded border border-current/40 px-1.5 py-0.5 font-sans text-[11px] font-semibold leading-4 hover:bg-background/30";
             return (
-              <div key={keyOf(d)} className={`border-l p-2 text-center font-display text-base ${isToday ? "bg-sky-strong text-primary-foreground" : "text-foreground"}`}>
-                {d.getMonth() + 1}월 {d.getDate()}일 ({DAYS[d.getDay()]})
+              <div key={k} className={`flex flex-wrap items-center justify-center gap-x-2 gap-y-1 border-l p-2 text-center font-display text-base ${isToday ? "bg-sky-strong text-primary-foreground" : "text-foreground"}`}>
+                <span>{label} ({DAYS[d.getDay()]})</span>
+                <span className="flex gap-1">
+                  <button type="button" aria-label={`${label} 일정 복사`} title="이 날짜의 체크사항·시간·안내사항·시간표 복사 (출결 제외)" className={dayBtn} onClick={() => copyDayAt(k)}>{copied ? "✓ 복사됨" : "복사"}</button>
+                  {clip?.kind === "day" && !copied && <button type="button" aria-label={`${label} 일정 붙여넣기`} title="복사한 하루 일정을 이 날짜에 추가" className={dayBtn} onClick={() => pasteDayAt(k)}>붙여넣기</button>}
+                </span>
               </div>
             );
           })}
@@ -303,7 +354,7 @@ function Dashboard() {
             {days.map((d) => { const k = keyOf(d); const day = get(k); const v = subjectFor(yCells, k, myClass, p, day.periods[p] ?? ""); const yc = yCells[cellKey(k, myClass, p)]; const st = styleFor(v, rules); const asg = assigned[slotKey(k, p)]; const subj = asg && asg.kind !== "unregistered" ? asg.subject : ""; return (
               <Cell key={k} today={k === todayKey}>
                 <PeriodCell dateKey={k} period={p} subject={v} color={yc?.c || st.color} background={yc?.b || st.background}
-                  detail={day.details?.[p] ?? ""} mobile={isMobile} evalId={day.evals?.[p] ?? ""} evalEntries={evalEntries}
+                  detail={day.details?.[p] ?? ""} mobile={isMobile} canPaste={clip?.kind === "period"} evalId={day.evals?.[p] ?? ""} evalEntries={evalEntries}
                   assignment={asg} lessons={subj ? plans[subj] : undefined} actions={actions} />
               </Cell>
             ); })}

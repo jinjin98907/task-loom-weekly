@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { newTodoId, type Todo } from "@/lib/day-data";
 import { insertNewlineAtCursor } from "@/lib/textarea-newline";
+import { todosFromPaste } from "@/lib/dashboard-clipboard";
 import { TodoMoveButton } from "@/components/TodoMoveButton";
 
 type Props = {
@@ -13,6 +14,7 @@ type Props = {
 /**
  * 체크사항·안내사항 공용 투두리스트.
  * Enter로 추가, Alt+Enter 줄바꿈, 더블클릭·✎ 수정, ✕ 삭제.
+ * 빈 입력칸에 여러 줄을 붙여넣으면 줄마다 항목으로 등록한다.
  */
 export function TodoList({ items, onChange, placeholder, move }: Props) {
   const [draft, setDraft] = useState("");
@@ -66,6 +68,13 @@ export function TodoList({ items, onChange, placeholder, move }: Props) {
             if (e.altKey) insertNewlineAtCursor(e.currentTarget, setDraft);
             else add();
           }
+        }}
+        onPaste={(e) => {
+          if (draft.trim()) return;
+          const found = todosFromPaste(e.clipboardData.getData("text/plain"));
+          if (!found) return;
+          e.preventDefault();
+          onChange((x) => [...x, ...found.map((f) => ({ id: newTodoId(), ...f }))]);
         }}
         placeholder={placeholder}
         className="w-full resize-none rounded-lg border border-dashed border-sky-mid bg-transparent p-1.5 text-sm outline-none focus:border-solid focus:ring-2 focus:ring-ring" />

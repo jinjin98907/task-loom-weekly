@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import { AutoTextarea } from './AutoTextarea';
 import { parseLines, visibleLines } from '@/lib/memos';
-import { blockPrefixes, changeBlock, editBlock, indentLines, moveBlock, readBlock, removeLines, splitBlock, toggleTodo, type BlockKind } from '@/lib/memo-markdown';
+import { blockPrefixes, changeBlock, clipboardLines, editBlock, pasteIntoBlock, indentLines, moveBlock, readBlock, removeLines, splitBlock, toggleTodo, type BlockKind } from '@/lib/memo-markdown';
 
 const commands: { label: string; kind: BlockKind | 'page' }[] = [
   { label: '본문', kind: 'text' }, { label: '토글', kind: 'toggle' },
@@ -9,6 +9,9 @@ const commands: { label: string; kind: BlockKind | 'page' }[] = [
   { label: '글머리 목록', kind: 'bullet' }, { label: '체크박스', kind: 'todo' },
   { label: '인용', kind: 'quote' }, { label: '구분선', kind: 'divider' }, { label: '하위 페이지', kind: 'page' },
 ];
+
+/** Text of the last whole-line copy: pasting it back adds lines instead of merging into the caret's text. */
+let copiedLines: string | null = null;
 
 const mirrored = ['font-family', 'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'padding-top', 'padding-left', 'padding-right', 'border-left-width', 'border-left-style', 'box-sizing', 'white-space', 'word-break', 'overflow-wrap'];
 /** Whether the caret is on the first or last displayed line of a block whose text may wrap. */
@@ -90,8 +93,18 @@ export function MemoBlocks({ text, onChange, onAddPage }: { text: string; onChan
   const copySelected = (e: ClipboardEvent<HTMLDivElement>, cut: boolean) => {
     if (!range || e.target !== e.currentTarget) return;
     e.preventDefault();
-    e.clipboardData.setData('text/plain', lines.slice(firstLine, lastLine + 1).join('\n'));
+    copiedLines = lines.slice(firstLine, lastLine + 1).join('\n');
+    e.clipboardData.setData('text/plain', copiedLines);
     if (cut) removeSelected();
+  };
+  /** Ctrl+V over selected lines replaces them with the clipboard's lines. */
+  const pasteSelected = (e: ClipboardEvent<HTMLDivElement>) => {
+    if (!range || e.target !== e.currentTarget) return;
+    const text = e.clipboardData.getData('text/plain');
+    if (!text) return;
+    e.preventDefault();
+    const pasted = clipboardLines(text);
+    setSel(null); splice(firstLine, lastLine - firstLine + 1, pasted, firstLine + pasted.length - 1);
   };
   /** Shift+↑↓ at the top or bottom edge of a block's text starts selecting whole lines. */
   const startSelect = (e: KeyboardEvent<HTMLElement>, idx: number, atEdge: (up: boolean) => boolean) => {
@@ -127,7 +140,7 @@ export function MemoBlocks({ text, onChange, onAddPage }: { text: string; onChan
     return true;
   };
   return <div ref={box} tabIndex={-1} className="min-h-[40vh] py-2 outline-hidden" aria-label="메모 본문"
-    onKeyDown={selectKeys} onCopy={e => copySelected(e, false)} onCut={e => copySelected(e, true)}
+    onKeyDown={selectKeys} onCopy={e => copySelected(e, false)} onCut={e => copySelected(e, true)} onPaste={pasteSelected}
     onBlur={e => { if (e.target === e.currentTarget) setSel(null); }}>
     {rows.map((row, at) => {
       const picked = range !== null && at >= range.from && at <= range.to;
@@ -165,6 +178,35 @@ export function MemoBlocks({ text, onChange, onAddPage }: { text: string; onChan
             // Typing --- turns the line into a divider and continues on a new line below it.
             if (block.kind === 'text' && readBlock(next).kind === 'divider') splice(row.idx, 1, [next, block.indent], row.idx + 1, 0);
             else replace(row.idx, next);
+          }}
+          // With nothing selected, Ctrl+C / Ctrl+X take the whole line, marker included.
+          onCopy={e => {
+            const el = e.currentTarget;
+            if (el.selectionStart !== el.selectionEnd || !raw.trim()) return;
+            e.preventDefault(); copiedLines = raw; e.clipboardData.setData('text/plain', raw);
+          }}
+          onCut={e => {
+            const el = e.currentTarget;
+            if (el.selectionStart !== el.selectionEnd || !raw.trim()) return;
+            e.preventDefault(); copiedLines = raw; e.clipboardData.setData('text/plain', raw);
+            const next = removeLines(lines, row.idx, row.idx);
+            onChange(next.join('\n')); setClosed(new Set()); focus(Math.min(row.idx, next.length - 1), 0);
+          }}
+          onPaste={e => {
+            const text = e.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n');
+            const el = e.currentTarget;
+            if (text && text === copiedLines) {
+              // Whole lines copied here go in as lines of their own: over an empty block, otherwise below this one.
+              e.preventDefault();
+              const pasted = text.split('\n');
+              if (raw.trim()) splice(row.idx + 1, 0, pasted, row.idx + pasted.length);
+              else splice(row.idx, 1, pasted, row.idx + pasted.length - 1);
+              return;
+            }
+            if (!text.includes('\n')) return;
+            e.preventDefault();
+            const made = pasteIntoBlock(raw, el.selectionStart, el.selectionEnd, clipboardLines(text));
+            splice(row.idx, 1, made.lines, row.idx + made.lines.length - 1, made.pos);
           }}
           onKeyDown={e => {
             if (e.nativeEvent.isComposing || e.keyCode === 229) return;

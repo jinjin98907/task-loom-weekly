@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AppTabs } from "@/components/AppTabs";
 import { ALL_KEYS, dateKey, monthGrid, nextTag, type TodoTag } from "@/lib/calendar";
 import { insertNewlineAtCursor } from "@/lib/textarea-newline";
+import { todosFromPaste } from "@/lib/dashboard-clipboard";
 
 export const Route = createFileRoute("/calendar")({
   head: () => ({
@@ -147,6 +148,13 @@ function DayEditor({ k, todos, onChange, onClose }: { k: string; todos: Todo[]; 
         </ul>
         <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="새 업무 (Enter 추가, Alt+Enter 줄바꿈)"
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (e.altKey) insertNewlineAtCursor(e.currentTarget, setText); else add(); } }}
+          onPaste={(e) => {
+            if (text.trim()) return;
+            const found = todosFromPaste(e.clipboardData.getData("text/plain"));
+            if (!found) return;
+            e.preventDefault();
+            onChange((l) => [...l, ...found.map((f) => ({ id: crypto.randomUUID(), ...f }))]);
+          }}
           className="w-full rounded border border-sky-mid bg-background p-2 text-sm" rows={2} />
         <button onClick={add} className="mt-2 w-full rounded-lg bg-primary py-1.5 text-sm font-semibold text-primary-foreground hover:opacity-90">추가</button>
       </div>

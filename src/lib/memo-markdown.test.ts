@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changeBlock, editBlock, moveBlock, indentLines, removeLines, readBlock, splitBlock, toggleTodo } from './memo-markdown';
+import { clipboardLines, pasteIntoBlock, changeBlock, editBlock, moveBlock, indentLines, removeLines, readBlock, splitBlock, toggleTodo } from './memo-markdown';
 describe('smart memo markdown', () => {
   it.each([['> ', 'toggle'], ['# ', 'h1'], ['## ', 'h2'], ['### ', 'h3'], ['- ', 'bullet'], ['* ', 'bullet'], ['[] ', 'todo'], ['[ ] ', 'todo']])('converts %s after Space', (prefix, kind) => {
     expect(readBlock(prefix + '내용').kind).toBe(kind);
@@ -48,5 +48,13 @@ describe('smart memo markdown', () => {
   it('removes the selected lines and keeps one empty line', () => {
     expect(removeLines(['a', 'b', 'c'], 0, 1)).toEqual(['c']);
     expect(removeLines(['a', 'b'], 0, 1)).toEqual(['']);
+  });
+  it('splits pasted text into one block per line', () => {
+    expect(clipboardLines('가\r\n나\n')).toEqual(['가', '나']);
+    expect(pasteIntoBlock('  - 앞뒤', 1, 1, ['A', '[ ] B', 'C'])).toEqual({ lines: ['  - 앞A', '  [ ] B', '  C뒤'], pos: 1 });
+  });
+  it('replaces the selected text and keeps a pasted marker on an empty block', () => {
+    expect(pasteIntoBlock('가나다', 1, 2, ['X', 'Y'])).toEqual({ lines: ['가X', 'Y다'], pos: 1 });
+    expect(pasteIntoBlock('- ', 0, 0, ['# 제목', '본문'])).toEqual({ lines: ['# 제목', '본문'], pos: 2 });
   });
 });

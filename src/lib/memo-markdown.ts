@@ -86,3 +86,26 @@ export function removeLines(lines: string[], from: number, to: number) {
   next.splice(from, to - from + 1);
   return next.length ? next : [''];
 }
+
+/** Clipboard text as lines: line ends are normalised and one trailing line break is dropped. */
+export function clipboardLines(text: string) {
+  return text.replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n');
+}
+/**
+ * Pastes lines at the caret of a block: the first joins the text before the caret, the last takes the text
+ * after it, and every other line becomes a block of its own at the same indent. `pos` is the caret in the last line.
+ */
+export function pasteIntoBlock(raw: string, start: number, end: number, pasted: string[]) {
+  const block = readBlock(raw);
+  const before = block.content.slice(0, start);
+  const after = block.content.slice(end);
+  const lines = pasted.map((line, i) => {
+    if (i > 0) return block.indent + line;
+    // A pasted line that brings its own marker replaces the marker of an empty block.
+    const own = !before && readBlock(line).kind !== 'text';
+    return block.indent + (own ? '' : block.prefix + before) + line;
+  });
+  const last = lines.length - 1;
+  lines[last] = (lines[last] ?? '') + after;
+  return { lines, pos: Math.max(0, readBlock(lines[last] ?? '').content.length - after.length) };
+}
