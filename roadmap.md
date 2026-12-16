@@ -1,6 +1,9 @@
 # Tasks
 
-- [x] Add mobile day/week toggle, week navigation and horizontal scrolling while keeping desktop unchanged.
-- [x] Verify date rules, mobile editing/view switching and desktop layout.
+- [x] Dashboard: stop re-rendering every day cell and recomputing lesson progress on each keystroke.
+- [x] Yearly timetable: re-render only the edited week while typing or drag-selecting.
+- [x] Version history: write snapshots to the device in batches.
+- [x] Cloud sync: push shortly after an edit, poll with small timestamp checks, skip hidden tabs.
+- [x] Measure typing response before/after and verify saving, reload and sync still work.
 
-Validation: four date-rule tests passed; mobile day/week switching, editing, horizontal scroll, weekends, week navigation and reload passed; desktop retains four weeks. Build OK.
+Validation: 178 tests passed. Desktop dashboard keystroke work (4x CPU throttle, dev build, year of data) dropped from ~1100 ms to ~240 ms; mobile day view ~110 ms to ~50 ms. Browser checks passed for dashboard editing/reload/move/undo/history, yearly typing/paste/drag-select/colour/reload, and two-device sync with a test account (upload ~1.5 s after typing stops).

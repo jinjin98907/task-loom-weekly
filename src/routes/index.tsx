@@ -1,25 +1,20 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { BACKUP_KEYS, buildFullBackup, parseFullBackup } from "@/lib/full-backup";
 import { AppTabs } from "@/components/AppTabs";
-import { AutoTextarea } from "@/components/AutoTextarea";
-import { TodoList } from "@/components/TodoList";
 import { moveTodo } from "@/lib/todo-move";
-import { subjectFit } from "@/lib/subject-fit";
 import { dashboardWeeks } from "@/lib/dashboard-view";
 import { useIsMobile } from "@/hooks/use-mobile";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { type Attendance, emptyAttendance, normalizeAttendance } from "@/lib/attendance";
-import { AttendanceCompact } from "@/components/AttendanceCompact";
 import { useAttendanceStorage } from "@/components/AttendanceProvider";
 import { AttendanceBackupPanel } from "@/components/AttendanceBackupPanel";
 import { attendanceDays, stripAttendance, type AttendanceState } from "@/lib/attendance-storage/model";
 import { readAttendanceState } from "@/lib/attendance-storage/db";
 import { normalizeNotices, type Todo } from "@/lib/day-data";
 import { normalizeRules, styleFor, type ColorRule } from "@/lib/keyword-colors";
-import { ProgressCell } from "@/components/ProgressCell";
-import { EvaluationCell } from "@/components/EvaluationCell";
-import { applyEvaluationMemo, createDefaultEvaluation, EVALUATION_KEY, isEvaluationSubject, loadEvaluation, saveEvaluation, setEvaluationCompleted, type EvaluationEntry } from "@/lib/evaluation";
+import { AttendanceCell, PeriodCell, TodoCell, type DashboardActions, type DayData } from "@/components/DashboardCells";
+import { createDefaultEvaluation, EVALUATION_KEY, loadEvaluation, saveEvaluation, setEvaluationCompleted, type EvaluationEntry } from "@/lib/evaluation";
 import { assignProgress, plansOf, PROGRESS_KEY, semesterDays, setSlotLesson, slotKey, toggleSkip, type ProgressStore, type Slot } from "@/lib/progress";
 import { loadProgress, saveProgress } from "@/lib/progress-store";
 import { cellKey, MY_CLASS_KEY, normalizeClass, setSubject, subjectFor, YEARLY_KEY, type YCells } from "@/lib/class-sync";
@@ -40,12 +35,17 @@ export const Route = createFileRoute("/")({
   component: Dashboard,
 });
 
-type DayData = { todos: Todo[]; times?: Todo[]; notices: Todo[]; notice?: string; attendance: Attendance; periods: string[]; details?: string[]; evals?: string[] };
 type Store = Record<string, DayData>;
 
 const KEY = "teacher-dashboard-v1";
 const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
 const emptyDay = (): DayData => ({ todos: [], notices: [], attendance: emptyAttendance(), periods: ["", "", "", "", "", ""] });
+// 저장된 하루 자료를 화면용으로 한 번만 정리해 두고, 그 날짜가 바뀌기 전까지 같은 값을 돌려준다.
+const dayCache = new WeakMap<object, DayData>();
+const NO_DAY = emptyDay();
+const NO_TODOS: Todo[] = [];
+const NO_ATTENDANCE = emptyAttendance();
+const SEMESTER_DAYS = semesterDays();
 const keyOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const mondayOf = (d: Date) => {
   const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -105,7 +105,15 @@ function Dashboard() {
 
   // 학기 전체 시간표를 날짜·교시 순으로 훑어 과목별 진도를 이어서 배정 (원본 진도표·메모는 건드리지 않음)
   const plans = useMemo(() => plansOf(progress), [progress]);
-  const slots = useMemo<Slot[]>(() => semesterDays().flatMap((k) => [0, 1, 2, 3, 4, 5].map((p) => ({ key: slotKey(k, p), subject: subjectFor(yCells, k, myClass, p, store[k]?.periods?.[p] ?? "") }))), [yCells, myClass, store]);
+  // 메모만 고쳤을 때는 과목 배열이 그대로이므로 이전 결과를 재사용해 진도 계산을 건너뛴다.
+  const slotsRef = useRef<Slot[]>([]);
+  const slots = useMemo<Slot[]>(() => {
+    const next = SEMESTER_DAYS.flatMap((k) => [0, 1, 2, 3, 4, 5].map((p) => ({ key: slotKey(k, p), subject: subjectFor(yCells, k, myClass, p, store[k]?.periods?.[p] ?? "") })));
+    const prev = slotsRef.current;
+    if (prev.length === next.length && next.every((s, i) => s.subject === prev[i]?.subject)) return prev;
+    slotsRef.current = next;
+    return next;
+  }, [yCells, myClass, store]);
   const assigned = useMemo(() => assignProgress(slots, plans, progress.overrides), [slots, plans, progress.overrides]);
   const updateProgress = (fn: (o: NonNullable<ProgressStore["overrides"]>) => NonNullable<ProgressStore["overrides"]>) => {
     const cur = loadProgress(localStorage);
@@ -123,8 +131,10 @@ function Dashboard() {
 
   const get = (k: string): DayData => {
     const d = store[k];
-    if (!d) return emptyDay();
-    return { ...emptyDay(), ...d, attendance: normalizeAttendance(d.attendance), notices: normalizeNotices(d) };
+    if (!d) return NO_DAY;
+    let n = dayCache.get(d);
+    if (!n) { n = { ...emptyDay(), ...d, attendance: normalizeAttendance(d.attendance), notices: normalizeNotices(d) }; dayCache.set(d, n); }
+    return n;
   };
   const update = (k: string, fn: (d: DayData) => DayData) => setStore((s) => {
     const cur = s[k] ?? emptyDay();
@@ -133,6 +143,27 @@ function Dashboard() {
     return { ...s, [k]: fn(base) };
   });
   const shift = (w: number) => { const d = new Date(monday); d.setDate(d.getDate() + w * 7); setMonday(d); };
+
+  // 칸마다 새 함수를 넘기면 글자 하나 칠 때마다 표 전체가 다시 그려진다. 고정된 묶음 하나만 넘긴다.
+  const latest = useRef<DashboardActions | null>(null);
+  latest.current = {
+    updateDay: update,
+    moveTodo: (k, id, target) => setStore((s) => moveTodo(s, k, target, id, emptyDay)),
+    saveAttendance: (k, a) => { void attendanceStorage.save(k, String(myClass + 1), a); },
+    editSubject,
+    setLesson: (k, p, subj, seq) => updateProgress((o) => setSlotLesson(o, slots, slotKey(k, p), subj, seq)),
+    toggleSkip: (k, p, subj) => updateProgress((o) => toggleSkip(o, slotKey(k, p), subj)),
+    toggleEvaluation: (id, done) => { const next = setEvaluationCompleted(loadEvaluation(localStorage), id, done); saveEvaluation(next); setEvalEntries(next); },
+  };
+  const actions = useMemo<DashboardActions>(() => ({
+    updateDay: (k, fn) => latest.current?.updateDay(k, fn),
+    moveTodo: (k, id, target) => latest.current?.moveTodo(k, id, target),
+    saveAttendance: (k, a) => latest.current?.saveAttendance(k, a),
+    editSubject: (k, p, val) => latest.current?.editSubject(k, p, val),
+    setLesson: (k, p, subj, seq) => latest.current?.setLesson(k, p, subj, seq),
+    toggleSkip: (k, p, subj) => latest.current?.toggleSkip(k, p, subj),
+    toggleEvaluation: (id, done) => latest.current?.toggleEvaluation(id, done),
+  }), []);
 
   const end = lastWeek[lastWeek.length - 1] ?? monday;
   const cols = dayView ? `76px minmax(0, 1fr)` : isMobile ? `76px repeat(${days.length}, 280px)` : `120px repeat(${days.length}, minmax(0, 1fr))`;
@@ -243,67 +274,37 @@ function Dashboard() {
 
         <Row label="✅ 체크사항" cols={cols}>
           {days.map((d) => { const k = keyOf(d); return (
-            <Cell key={k} today={k === todayKey}><TodoList items={get(k).todos} onChange={(fn) => update(k, (x) => ({ ...x, todos: fn(x.todos) }))} move={{ sourceDate: k, onMove: (id, target) => setStore((s) => moveTodo(s, k, target, id, emptyDay)) }} placeholder="+ 업무 추가 (Alt+Enter 줄바꿈)" /></Cell>
+            <Cell key={k} today={k === todayKey}><TodoCell dateKey={k} field="todos" items={get(k).todos} actions={actions} placeholder="+ 업무 추가 (Alt+Enter 줄바꿈)" /></Cell>
           ); })}
         </Row>
 
         <Row label="⏰ 기억해야 하는 시간" cols={cols}>
           {days.map((d) => { const k = keyOf(d); return (
-            <Cell key={k} today={k === todayKey}><TodoList items={get(k).times ?? []} onChange={(fn) => update(k, (x) => ({ ...x, times: fn(x.times ?? []) }))} placeholder="+ 시간 추가 (Alt+Enter 줄바꿈)" /></Cell>
+            <Cell key={k} today={k === todayKey}><TodoCell dateKey={k} field="times" items={get(k).times ?? NO_TODOS} actions={actions} placeholder="+ 시간 추가 (Alt+Enter 줄바꿈)" /></Cell>
           ); })}
         </Row>
 
         <Row label="📢 안내사항" cols={cols}>
           {days.map((d) => { const k = keyOf(d); return (
-            <Cell key={k} today={k === todayKey}>
-              <TodoList items={get(k).notices} onChange={(fn) => update(k, (x) => ({ ...x, notices: fn(x.notices) }))} placeholder="+ 안내 추가 (Alt+Enter 줄바꿈)" />
-            </Cell>
+            <Cell key={k} today={k === todayKey}><TodoCell dateKey={k} field="notices" items={get(k).notices} actions={actions} placeholder="+ 안내 추가 (Alt+Enter 줄바꿈)" /></Cell>
           ); })}
         </Row>
 
         <Row label="👤 출결" cols={cols}>
-          {days.map((d) => { const k = keyOf(d); const a = attendanceStore[k]?.attendance ?? emptyAttendance(); return (
+          {days.map((d) => { const k = keyOf(d); return (
             <Cell key={k} today={k === todayKey}>
-              <fieldset disabled={!attendanceStorage.owner || !attendanceStorage.loaded} className="min-w-0 disabled:opacity-50"><AttendanceCompact value={a} onChange={(na) => { void attendanceStorage.save(k, String(myClass + 1), na); }} /></fieldset>
+              <AttendanceCell dateKey={k} value={attendanceStore[k]?.attendance ?? NO_ATTENDANCE} disabled={!attendanceStorage.owner || !attendanceStorage.loaded} actions={actions} />
             </Cell>
           ); })}
         </Row>
 
         {[0, 1, 2, 3, 4, 5].map((p) => (
           <Row key={p} label={`${p + 1}교시`} cols={cols}>
-            {days.map((d) => { const k = keyOf(d); const v = subjectFor(yCells, k, myClass, p, get(k).periods[p] ?? ""); const yc = yCells[cellKey(k, myClass, p)]; const det = get(k).details?.[p] ?? ""; const st = { ...styleFor(v, rules), ...(yc?.c ? { color: yc.c } : {}), ...(yc?.b ? { background: yc.b } : {}) }; const fit = subjectFit(v); return (
+            {days.map((d) => { const k = keyOf(d); const day = get(k); const v = subjectFor(yCells, k, myClass, p, day.periods[p] ?? ""); const yc = yCells[cellKey(k, myClass, p)]; const st = styleFor(v, rules); const asg = assigned[slotKey(k, p)]; const subj = asg && asg.kind !== "unregistered" ? asg.subject : ""; return (
               <Cell key={k} today={k === todayKey}>
-                <div className={`grid overflow-hidden rounded-lg border border-sky-mid/70 ${isMobile ? "grid-cols-1" : "grid-cols-2"}`}>
-                  <div className={`flex min-w-0 flex-col ${isMobile ? "border-b" : "border-r"} border-sky-mid/50`}>
-                  <AutoTextarea
-                    value={v}
-                    onChange={(e) => editSubject(k, p, e.target.value)}
-                    onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.blur(); } }}
-                    placeholder="과목"
-                    rows={fit.rows}
-                    style={{ color: st.color, background: st.background }}
-                    className={`w-full min-w-0 resize-none overflow-hidden break-words border-b border-sky-mid/70 px-1 py-1 text-center font-semibold leading-tight outline-none focus:ring-2 focus:ring-inset focus:ring-ring ${fit.fontClass} ${st.background ? "" : "bg-sky-soft"} ${v ? "" : "text-muted-foreground"}`}
-                  />
-                  <div className="min-w-0 flex-1 bg-sky-soft/40 px-1.5 py-1">
-                    {isEvaluationSubject(v) ? (() => { const cur = get(k).evals?.[p] ?? ""; return (
-                      <EvaluationCell entries={evalEntries} selectedId={cur}
-                        onSelect={(id) => update(k, (x) => { const ev = [...(x.evals ?? ["", "", "", "", "", ""])]; const prev = evalEntries.find((e) => e.id === ev[p]); ev[p] = id; const ds = [...(x.details ?? ["", "", "", "", "", ""])]; ds[p] = applyEvaluationMemo(ds[p] ?? "", prev, evalEntries.find((e) => e.id === id)); return { ...x, evals: ev, details: ds }; })}
-                        onToggleDone={(id, done) => { const next = setEvaluationCompleted(loadEvaluation(localStorage), id, done); saveEvaluation(next); setEvalEntries(next); }} />
-                    ); })() : (() => { const sk = slotKey(k, p); const asg = assigned[sk]; const subj = asg && asg.kind !== "unregistered" ? asg.subject : ""; return (
-                      <ProgressCell assignment={asg} lessons={subj ? plans[subj] : undefined}
-                        onSet={(seq) => updateProgress((o) => setSlotLesson(o, slots, sk, subj, seq))}
-                        onToggleSkip={() => updateProgress((o) => toggleSkip(o, sk, subj))} />
-                    ); })()}
-                  </div>
-                  </div>
-                  <AutoTextarea
-                    value={det}
-                    rows={Math.max(1, det.split("\n").length)}
-                    onChange={(e) => { const val = e.target.value; update(k, (x) => { const ds = [...(x.details ?? ["", "", "", "", "", ""])]; ds[p] = val; return { ...x, details: ds }; }); }}
-                    placeholder="수업 내용·준비물·메모"
-                    className="min-w-0 resize-none overflow-hidden bg-card px-1.5 py-1 text-xs leading-snug text-foreground outline-none placeholder:text-muted-foreground/60 focus:ring-2 focus:ring-inset focus:ring-ring"
-                  />
-                </div>
+                <PeriodCell dateKey={k} period={p} subject={v} color={yc?.c || st.color} background={yc?.b || st.background}
+                  detail={day.details?.[p] ?? ""} mobile={isMobile} evalId={day.evals?.[p] ?? ""} evalEntries={evalEntries}
+                  assignment={asg} lessons={subj ? plans[subj] : undefined} actions={actions} />
               </Cell>
             ); })}
           </Row>

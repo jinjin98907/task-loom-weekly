@@ -79,6 +79,47 @@ export const pullSyncData = createServerFn({ method: "GET" })
     };
   });
 
+export type SyncStamps = {
+  owner: string;
+  dashboardAt: string | null;
+  yearlyAt: string | null;
+  rulesAt: string | null;
+  myClassAt: string | null;
+  memoAt: string | null;
+  evaluationAt: string | null;
+  progressAt: string | null;
+};
+
+/** 자료 본문 없이 저장소별 마지막 수정 시각만 읽는다 (주기 확인용 — 가볍고 빠르다). */
+export const pullSyncStamps = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<SyncStamps> => {
+    const { data, error } = await context.supabase
+      .from("user_data")
+      .select("dashboard_at, yearly_at, rules_at, my_class_at, memo_at, progress_at")
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    if (error) throw new Error("Sync status read failed");
+    const { data: evaluationData, error: evaluationError } = await context.supabase
+      .from("evaluation_plans")
+      .select("updated_at")
+      .eq("user_id", context.userId)
+      .eq("plan_key", EVALUATION_PLAN_KEY)
+      .maybeSingle();
+    if (evaluationError) throw new Error("Evaluation sync status read failed");
+    return {
+      // The verified bearer subject: the browser compares it with its session before touching local data.
+      owner: context.userId,
+      dashboardAt: data?.dashboard_at ?? null,
+      yearlyAt: data?.yearly_at ?? null,
+      rulesAt: data?.rules_at ?? null,
+      myClassAt: data?.my_class_at ?? null,
+      memoAt: data?.memo_at ?? null,
+      progressAt: data?.progress_at ?? null,
+      evaluationAt: evaluationData?.updated_at ?? null,
+    };
+  });
+
 /** 바뀐 저장소만 클라우드에 올린다 (마지막-쓰기-우선). */
 export const pushSyncData = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

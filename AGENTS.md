@@ -29,3 +29,7 @@
 - Lesson progress: source plans (built-in Korean in `src/lib/curriculum/`, user-registered in `teacher-progress-v1.plans`) are kept apart from per-slot overrides; slot assignments are recomputed by `assignProgress` in `src/lib/progress.ts`, never stored. Why: adjusting one class must flow into later lessons of the same subject without touching earlier slots, memos or source data.
 
 - Keep smart memo blocks as markdown lines in each existing memo's text field; share MemoBlocks across memo views and keep keyboard transformations in memo-markdown.ts. Why: legacy memos, cloud sync, JSON backups and history retain their original storage contract without an editor dependency.
+
+- Large editable grids (dashboard day cells, yearly week tables) render through memoized cell components that receive one stable actions object and per-cell values; never pass inline callbacks or whole-store-derived fresh arrays into them. Why: a single keystroke must re-render only the edited cell or week.
+- The sync loop detects LocalStorage edits itself and pushes after a short quiet period; idle polling reads only per-store timestamps (`pullSyncStamps`, which returns the verified owner) and downloads full data only when `needsFullPull` says so. Timing rules live in `cloud-sync-schedule.ts`. Why: saves reach the cloud quickly without downloading every store on each poll.
+- Version snapshots are queued in memory and written to IndexedDB in batches, flushed on hide/unload and before listing or restoring. Why: reading and rewriting every snapshot on each edit slowed typing.

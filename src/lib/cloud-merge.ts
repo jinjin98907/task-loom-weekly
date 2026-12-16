@@ -66,9 +66,10 @@ export function decideStore(
   local: unknown,
   cloud: CloudValue | null,
   marker: StoreMarker | undefined,
+  localCanonical?: string,
 ): Decision {
   if (marker) {
-    if (canonical(local) !== marker.pushed) return "local";
+    if ((localCanonical ?? canonical(local)) !== marker.pushed) return "local";
     if (cloud?.at && cloud.at > marker.at) return "cloud";
     return null;
   }
@@ -77,4 +78,24 @@ export function decideStore(
   if (localEmpty && cloudEmpty) return null;
   if (localEmpty) return "cloud";
   return "local";
+}
+
+/**
+ * 가벼운 시각 확인만으로 충분한지, 클라우드 값 전체를 내려받아야 하는지 정한다.
+ * - 첫 동기화(마커 없음)인데 클라우드에 자료가 있으면: 값을 봐야 방향을 정할 수 있다.
+ * - 로컬이 그대로인데 클라우드가 더 새로우면: 내려받아야 한다.
+ * 로컬이 바뀐 저장소는 올리기만 하면 되므로 내려받지 않는다.
+ */
+export function needsFullPull(
+  cloudAt: Partial<Record<StoreName, string | null>>,
+  marker: SyncMarker,
+  localCanonical: Record<StoreName, string>,
+): boolean {
+  return STORES.some((s) => {
+    const at = cloudAt[s];
+    if (!at) return false;
+    const m = marker[s];
+    if (!m) return true;
+    return localCanonical[s] === m.pushed && at > m.at;
+  });
 }

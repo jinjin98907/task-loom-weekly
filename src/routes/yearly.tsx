@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AppTabs } from "@/components/AppTabs";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { inSel, isMulti, selToTSV, type GridSel } from "@/lib/grid-select";
 
 import { isCurrentRange, isCurrentWeek, isPastWeek, orderSemesters, orderWeeks } from "@/lib/timetable-order";
@@ -168,6 +168,29 @@ function Yearly() {
     setBulk(false); setBulkText("");
   };
 
+  // 칸마다 새 함수를 넘기지 않도록 고정된 동작 묶음 하나만 표에 전달한다.
+  const latest = useRef<GridActions | null>(null);
+  latest.current = {
+    setCell,
+    paste: (text, row, col) => pasteGrid(text, row, col),
+    menu: (x, y, k) => setMenu({ x, y, k }),
+    dragStart: (row, col) => { dragging.current = true; setSel({ r0: row, c0: col, r1: row, c1: col }); },
+    dragMove: (row, col) => {
+      if (!dragging.current) return;
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      window.getSelection()?.removeAllRanges();
+      setSel((s) => (s ? { ...s, r1: row, c1: col } : s));
+    },
+  };
+  const actions = useMemo<GridActions>(() => ({
+    setCell: (k, patch) => latest.current?.setCell(k, patch),
+    paste: (text, row, col) => latest.current?.paste(text, row, col),
+    menu: (x, y, k) => latest.current?.menu(x, y, k),
+    dragStart: (row, col) => latest.current?.dragStart(row, col),
+    dragMove: (row, col) => latest.current?.dragMove(row, col),
+  }), []);
+  const todayKey = keyOf(today);
+
   const menuCell = menu ? cells[menu.k] : undefined;
 
   return (
@@ -206,80 +229,10 @@ function Yearly() {
       <div className="space-y-2">
         {ordered.map((w, wi) => {
           const past = isPastWeek(w, today);
-          const cur = isCurrentWeek(w, today);
           return (
-          <Fragment key={keyOf(w[0]!)}>
-          {wi > 0 && !isPastWeek(ordered[wi - 1]!, today) && past && (
-            <p className="pt-1 text-xs font-semibold text-muted-foreground">지난주</p>
-          )}
-          <div className={`overflow-x-auto rounded-lg border bg-card ${past ? "opacity-90" : ""}`}>
-            <table className="w-full table-fixed border-collapse text-[11px]">
-              <colgroup><col style={{ width: 52 }} />{Array.from({ length: COLS }, (_, i) => <col key={i} />)}</colgroup>
-              <thead>
-                <tr className="bg-sky-soft">
-                  <th className="border px-1 py-0.5 text-secondary-foreground">
-                    <span className={past ? "text-muted-foreground" : ""}>{weekNum.get(keyOf(w[0]!))}주</span>
-                    {cur && <span className="mt-0.5 block rounded bg-primary/10 text-[10px] font-semibold text-primary">이번 주</span>}
-                  </th>
-                  {w.map((d) => (
-                    <th key={keyOf(d)} colSpan={PERIODS} className={`border px-1 py-0.5 font-semibold ${inRange(d) ? "text-secondary-foreground" : "text-muted-foreground/50"} ${keyOf(d) === keyOf(today) ? "bg-sky-mid/60" : isLongDay(d) ? "bg-sky-mid/55" : ""}`}>
-                      {d.getMonth() + 1}월 {d.getDate()}일 {DOW[d.getDay()]}
-                      {keyOf(d) === keyOf(today) && <span className="ml-1 rounded bg-primary px-1.5 py-0.5 text-[9px] font-semibold text-primary-foreground">오늘</span>}
-                    </th>
-                  ))}
-                </tr>
-                <tr className="bg-sky-soft/50 text-muted-foreground">
-                  <th className="border" />
-                  {Array.from({ length: COLS }, (_, i) => {
-                    const d = w[Math.floor(i / PERIODS)]!;
-                    const on = inRange(d) && hasPeriod(d, i % PERIODS);
-                    return <th key={i} className={`border font-normal ${on ? "text-secondary-foreground" : "text-muted-foreground/40"} ${keyOf(d) === keyOf(today) ? "bg-today" : isLongDay(d) ? "bg-day-alt" : ""}`}>{(i % PERIODS) + 1}</th>;
-                  })}
-                </tr>
-              </thead>
-              <tbody>
-                {CLASSES.map((cls, ci) => (
-                  <tr key={cls}>
-                    <th className="border bg-sky-soft/40 px-1 font-semibold text-secondary-foreground">{cls}</th>
-                    {Array.from({ length: COLS }, (_, col) => {
-                      const d = w[Math.floor(col / PERIODS)]!;
-                      const R = wi * 3 + ci;
-                      const selOn = isMulti(sel) && inSel(sel, R, col);
-                      const dragProps = {
-                        onMouseDown: (e: React.MouseEvent) => { if (e.button !== 0) return; dragging.current = true; setSel({ r0: R, c0: col, r1: R, c1: col }); },
-                        onMouseEnter: (e: React.MouseEvent) => {
-                          if (!dragging.current || !(e.buttons & 1)) return;
-                          (document.activeElement as HTMLElement | null)?.blur?.();
-                          window.getSelection()?.removeAllRanges();
-                          setSel((s) => (s ? { ...s, r1: R, c1: col } : s));
-                        },
-                      };
-                      if (!inRange(d) || !hasPeriod(d, col % PERIODS)) return <td key={col} {...dragProps} className={`border cell-off ${selOn ? "outline outline-2 -outline-offset-2 outline-primary/60" : ""}`} />;
-                      const k = ck(d, ci, col % PERIODS);
-                      const c = cells[k];
-                      const st = { ...styleFor(c?.t ?? "", rules), ...(c?.c ? { color: c.c } : {}), ...(c?.b ? { background: c.b } : {}) };
-                      return (
-                        <td key={col} {...dragProps} className={`border p-0 ${selOn ? "outline outline-2 -outline-offset-2 outline-primary/60" : ""} ${col % PERIODS === 0 ? (keyOf(d) === keyOf(today) ? "border-l-2 border-l-primary" : "border-l-2 border-l-sky-mid") : ""} ${keyOf(d) === keyOf(today) ? "bg-today" : isLongDay(d) ? "bg-day-alt" : ""}`} style={{ background: selOn ? "color-mix(in oklch, var(--sky-mid) 55%, transparent)" : st.background }}>
-                          <input
-                            value={c?.t ?? ""}
-                            onChange={(e) => setCell(k, { t: e.target.value })}
-                            onPaste={(e) => {
-                              const t = e.clipboardData.getData("text/plain");
-                              if (t.includes("\t") || t.replace(/\r?\n$/, "").includes("\n")) { e.preventDefault(); pasteGrid(t, wi * 3 + ci, col); }
-                            }}
-                            onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setMenu({ x: e.clientX, y: e.clientY, k }); }}
-                            style={{ color: st.color, ...(isMobile ? { fontSize: tinyCellFontPx(c?.t ?? "", 26), letterSpacing: "-0.04em" } : {}) }}
-                            className="w-full bg-transparent px-0 sm:px-0.5 py-1 text-center font-medium outline-none focus:bg-sky-soft/60"
-                          />
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          </Fragment>
+            <WeekTable key={keyOf(w[0]!)} w={w} wi={wi} num={weekNum.get(keyOf(w[0]!))} past={past} cur={isCurrentWeek(w, today)}
+              pastLabel={wi > 0 && !isPastWeek(ordered[wi - 1]!, today) && past} cells={cells} rules={rules}
+              sel={selForWeek(sel, wi)} mobile={isMobile} todayKey={todayKey} sem={S} actions={actions} />
           );
         })}
       </div>
@@ -356,6 +309,116 @@ function Yearly() {
     </div>
   );
 }
+
+/** 여러 칸 선택이 이 주(3줄)에 걸쳐 있을 때만 선택 정보를 넘긴다. */
+function selForWeek(sel: GridSel | null, wi: number): GridSel | null {
+  if (!sel || !isMulti(sel)) return null;
+  const lo = Math.min(sel.r0, sel.r1), hi = Math.max(sel.r0, sel.r1);
+  return hi >= wi * 3 && lo <= wi * 3 + 2 ? sel : null;
+}
+
+type GridActions = {
+  setCell: (k: string, patch: Partial<Cell>) => void;
+  paste: (text: string, row: number, col: number) => void;
+  menu: (x: number, y: number, k: string) => void;
+  dragStart: (row: number, col: number) => void;
+  dragMove: (row: number, col: number) => void;
+};
+type WeekProps = {
+  w: Date[]; wi: number; num: number | undefined; past: boolean; cur: boolean; pastLabel: boolean;
+  cells: Cells; rules: ColorRule[]; sel: GridSel | null; mobile: boolean; todayKey: string;
+  sem: { start: Date; end: Date }; actions: GridActions;
+};
+
+// 화면 밖의 주는 브라우저가 그리기를 미뤄 두어 첫 화면과 입력이 빨라진다.
+const LAZY_WEEK = { contentVisibility: "auto", containIntrinsicSize: "auto 112px" } as const;
+
+const weekKeyCache = new WeakMap<Date[], string[]>();
+function weekKeys(w: Date[]): string[] {
+  let keys = weekKeyCache.get(w);
+  if (!keys) {
+    keys = w.flatMap((d) => CLASSES.flatMap((_, ci) => Array.from({ length: PERIODS }, (_, p) => `${keyOf(d)}|${ci}|${p}`)));
+    weekKeyCache.set(w, keys);
+  }
+  return keys;
+}
+
+/** 한 주 표. 그 주의 칸이 바뀌었을 때만 다시 그린다 (글자 하나에 한 학기 전체를 다시 그리지 않도록). */
+const WeekTable = memo(function WeekTable({ w, wi, num, past, cur, pastLabel, cells, rules, sel, mobile, todayKey, sem, actions }: WeekProps) {
+  const inRange = (d: Date) => d >= sem.start && d <= sem.end;
+  return (
+    <>
+          {pastLabel && (
+            <p className="pt-1 text-xs font-semibold text-muted-foreground">지난주</p>
+          )}
+          <div className={`overflow-x-auto rounded-lg border bg-card ${past ? "opacity-90" : ""}`} style={LAZY_WEEK}>
+            <table className="w-full table-fixed border-collapse text-[11px]">
+              <colgroup><col style={{ width: 52 }} />{Array.from({ length: COLS }, (_, i) => <col key={i} />)}</colgroup>
+              <thead>
+                <tr className="bg-sky-soft">
+                  <th className="border px-1 py-0.5 text-secondary-foreground">
+                    <span className={past ? "text-muted-foreground" : ""}>{num}주</span>
+                    {cur && <span className="mt-0.5 block rounded bg-primary/10 text-[10px] font-semibold text-primary">이번 주</span>}
+                  </th>
+                  {w.map((d) => (
+                    <th key={keyOf(d)} colSpan={PERIODS} className={`border px-1 py-0.5 font-semibold ${inRange(d) ? "text-secondary-foreground" : "text-muted-foreground/50"} ${keyOf(d) === todayKey ? "bg-sky-mid/60" : isLongDay(d) ? "bg-sky-mid/55" : ""}`}>
+                      {d.getMonth() + 1}월 {d.getDate()}일 {DOW[d.getDay()]}
+                      {keyOf(d) === todayKey && <span className="ml-1 rounded bg-primary px-1.5 py-0.5 text-[9px] font-semibold text-primary-foreground">오늘</span>}
+                    </th>
+                  ))}
+                </tr>
+                <tr className="bg-sky-soft/50 text-muted-foreground">
+                  <th className="border" />
+                  {Array.from({ length: COLS }, (_, i) => {
+                    const d = w[Math.floor(i / PERIODS)]!;
+                    const on = inRange(d) && hasPeriod(d, i % PERIODS);
+                    return <th key={i} className={`border font-normal ${on ? "text-secondary-foreground" : "text-muted-foreground/40"} ${keyOf(d) === todayKey ? "bg-today" : isLongDay(d) ? "bg-day-alt" : ""}`}>{(i % PERIODS) + 1}</th>;
+                  })}
+                </tr>
+              </thead>
+              <tbody>
+                {CLASSES.map((cls, ci) => (
+                  <tr key={cls}>
+                    <th className="border bg-sky-soft/40 px-1 font-semibold text-secondary-foreground">{cls}</th>
+                    {Array.from({ length: COLS }, (_, col) => {
+                      const d = w[Math.floor(col / PERIODS)]!;
+                      const R = wi * 3 + ci;
+                      const selOn = isMulti(sel) && inSel(sel, R, col);
+                      const dragProps = {
+                        onMouseDown: (e: React.MouseEvent) => { if (e.button === 0) actions.dragStart(R, col); },
+                        onMouseEnter: (e: React.MouseEvent) => { if (e.buttons & 1) actions.dragMove(R, col); },
+                      };
+                      if (!inRange(d) || !hasPeriod(d, col % PERIODS)) return <td key={col} {...dragProps} className={`border cell-off ${selOn ? "outline outline-2 -outline-offset-2 outline-primary/60" : ""}`} />;
+                      const k = `${keyOf(d)}|${ci}|${col % PERIODS}`;
+                      const c = cells[k];
+                      const st = { ...styleFor(c?.t ?? "", rules), ...(c?.c ? { color: c.c } : {}), ...(c?.b ? { background: c.b } : {}) };
+                      return (
+                        <td key={col} {...dragProps} className={`border p-0 ${selOn ? "outline outline-2 -outline-offset-2 outline-primary/60" : ""} ${col % PERIODS === 0 ? (keyOf(d) === todayKey ? "border-l-2 border-l-primary" : "border-l-2 border-l-sky-mid") : ""} ${keyOf(d) === todayKey ? "bg-today" : isLongDay(d) ? "bg-day-alt" : ""}`} style={{ background: selOn ? "color-mix(in oklch, var(--sky-mid) 55%, transparent)" : st.background }}>
+                          <input
+                            value={c?.t ?? ""}
+                            onChange={(e) => actions.setCell(k, { t: e.target.value })}
+                            onPaste={(e) => {
+                              const t = e.clipboardData.getData("text/plain");
+                              if (t.includes("\t") || t.replace(/\r?\n$/, "").includes("\n")) { e.preventDefault(); actions.paste(t, wi * 3 + ci, col); }
+                            }}
+                            onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); actions.menu(e.clientX, e.clientY, k); }}
+                            style={{ color: st.color, ...(mobile ? { fontSize: tinyCellFontPx(c?.t ?? "", 26), letterSpacing: "-0.04em" } : {}) }}
+                            className="w-full bg-transparent px-0 sm:px-0.5 py-1 text-center font-medium outline-none focus:bg-sky-soft/60"
+                          />
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+    </>
+  );
+}, (a, b) =>
+  a.w === b.w && a.wi === b.wi && a.num === b.num && a.past === b.past && a.cur === b.cur && a.pastLabel === b.pastLabel &&
+  a.rules === b.rules && a.sel === b.sel && a.mobile === b.mobile && a.todayKey === b.todayKey && a.sem === b.sem && a.actions === b.actions &&
+  (a.cells === b.cells || weekKeys(a.w).every((k) => a.cells[k] === b.cells[k])));
 
 function mondayOf(d: Date) { const m = new Date(d.getFullYear(), d.getMonth(), d.getDate()); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); return m; }
 

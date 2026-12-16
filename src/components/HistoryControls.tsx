@@ -8,6 +8,7 @@ import { useAttendanceStorage } from './AttendanceProvider';
 import { readAttendanceHistory, writeAttendanceHistory } from '@/lib/attendance-storage/db';
 import type { AttendanceState } from '@/lib/attendance-storage/model';
 
+const SNAPSHOT_SAVE_MS = 4000;
 const ownerOf = () => localStorage.getItem(OWNER_KEY) || "guest";
 
 async function loadSnapshots(owner: string): Promise<Snapshot[]> {
@@ -62,18 +63,34 @@ export function HistoryControls() {
 
   const sync = () => setCounts({ undo: stacks.current.undo.length, redo: stacks.current.redo.length });
 
+  // 버전 기록은 고칠 때마다 통째로 읽고 쓰지 않고, 최신 상태만 들고 있다가 몇 초에 한 번 기기에 저장한다.
+  const pending = useRef<{ owner: string; state: DataState } | null>(null);
+  const flushTimer = useRef<number | null>(null);
+  const flush = useCallback(async () => {
+    if (flushTimer.current !== null) { clearTimeout(flushTimer.current); flushTimer.current = null; }
+    const job = pending.current;
+    pending.current = null;
+    if (!job) return;
+    await saveSnapshots(job.owner, addSnapshot(await loadSnapshots(job.owner), job.state, Date.now()));
+  }, []);
+  const queue = (o: string, state: DataState) => {
+    pending.current = { owner: o, state };
+    if (flushTimer.current === null) flushTimer.current = window.setTimeout(() => { void flush(); }, SNAPSHOT_SAVE_MS);
+  };
+
   useEffect(() => {
     owner.current = ownerOf();
     last.current = currentState();
     let active = true;
     let ticking = false;
     const tick = async () => {
-      if (ticking || applying.current) return;
+      if (ticking || applying.current || document.hidden) return;
       ticking = true;
       const cur = currentState();
       const o = ownerOf();
       if (o !== owner.current || ready.current !== attendanceRef.current.loaded) {
         // 계정이 바뀌면 다른 계정의 기록이 섞이지 않도록 초기화
+        await flush(); // 이전 계정의 대기 중인 기록은 그 계정에 저장
         owner.current = o; last.current = cur;
         ready.current = attendanceRef.current.loaded;
         stacks.current = { undo: [], redo: [], lastPushAt: 0 }; sync();
@@ -84,14 +101,18 @@ export function HistoryControls() {
       if (last.current && !sameState(cur, last.current)) {
         stacks.current = recordChange(stacks.current, last.current, Date.now()); sync();
         last.current = cur;
-        const list = await loadSnapshots(o);
-        if (active && o === ownerOf()) await saveSnapshots(o, addSnapshot(list, cur, Date.now()));
+        queue(o, cur);
       }
       ticking = false;
     };
     const id = setInterval(tick, 700);
-    return () => { active = false; clearInterval(id); };
-  }, []);
+    // 화면을 떠나거나 가릴 때는 기다리지 않고 바로 저장한다.
+    const leave = () => { if (document.hidden) void flush(); };
+    const hide = () => { void flush(); };
+    document.addEventListener("visibilitychange", leave);
+    window.addEventListener("pagehide", hide);
+    return () => { active = false; clearInterval(id); document.removeEventListener("visibilitychange", leave); window.removeEventListener("pagehide", hide); void flush(); };
+  }, [flush]);
 
   const go = useCallback(async (dir: "undo" | "redo") => {
     if (applying.current) return;
@@ -119,9 +140,10 @@ export function HistoryControls() {
     return () => window.removeEventListener("keydown", onKey);
   }, [go]);
 
-  const openList = async () => { setSnaps(await loadSnapshots(owner.current)); setOpen(true); };
+  const openList = async () => { await flush(); setSnaps(await loadSnapshots(owner.current)); setOpen(true); };
   const restore = async (s: Snapshot) => {
     if (!confirm(`${fmt(s.at)} 상태로 되돌릴까요?\n지금 상태도 버전 기록에 남아서 다시 돌아올 수 있어요.`)) return;
+    await flush();
     const cur = currentState();
     await saveSnapshots(owner.current, addSnapshot(await loadSnapshots(owner.current), cur, Date.now(), true));
     stacks.current = recordChange({ ...stacks.current, lastPushAt: 0 }, cur, Date.now());
