@@ -25,3 +25,5 @@
 - A single root CloudSync account provider verifies session users and owns auth subscriptions; account transitions archive and replace the active LocalStorage mirror, and sync writes compare an expected owner against the verified bearer subject. Why: shared-browser account switches must not expose or upload another account's records while preserving offline work.
 
 - Lesson progress: source plans (built-in Korean in `src/lib/curriculum/`, user-registered in `teacher-progress-v1.plans`) are kept apart from per-slot overrides; slot assignments are recomputed by `assignProgress` in `src/lib/progress.ts`, never stored. Why: adjusting one class must flow into later lessons of the same subject without touching earlier slots, memos or source data.
+
+- Keep smart memo blocks as markdown lines in each existing memo's text field; share MemoBlocks across memo views and keep keyboard transformations in memo-markdown.ts. Why: legacy memos, cloud sync, JSON backups and history retain their original storage contract without an editor dependency.

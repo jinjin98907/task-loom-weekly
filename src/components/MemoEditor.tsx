@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { MemoBlocks } from "./MemoBlocks";
 import { AutoTextarea } from "@/components/AutoTextarea";
 import {
-  MEMOS_KEY, descendantIds, indentLines, loadMemos, newMemoId, parseLines, searchMemos, visibleLines, type Memo,
+  MEMOS_KEY, descendantIds, indentLines, loadMemos, newMemoId, searchMemos, type Memo,
 } from "@/lib/memos";
 
 /** 하위 페이지 트리·검색·토글/들여쓰기를 지원하는 메모장. 분할 패널과 단독 페이지가 함께 쓴다. */
@@ -10,8 +11,7 @@ export function MemoEditor() {
   const [activeId, setActiveId] = useState<string>("");
   const [ready, setReady] = useState(false);
   const [query, setQuery] = useState("");
-  const [mode, setMode] = useState<"edit" | "view">("edit");
-  const [closed, setClosed] = useState<Set<number>>(new Set());
+  const [mode, setMode] = useState<"edit" | "view">("view");
   const taRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
@@ -28,7 +28,6 @@ export function MemoEditor() {
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
-  useEffect(() => { setClosed(new Set()); }, [activeId]);
 
   const save = (next: Memo[]) => {
     setMemos(next);
@@ -84,8 +83,8 @@ export function MemoEditor() {
   };
   const insertToggle = () => {
     if (!active) return;
-    setMode("edit");
-    const t = taRef.current;
+    setMode("view");
+    const t = mode === "edit" ? taRef.current : null;
     const pos = t ? t.selectionStart : active.text.length;
     const ls = active.text.lastIndexOf("\n", pos - 1) + 1;
     const indent = /^\s*/.exec(active.text.slice(ls))![0];
@@ -104,7 +103,6 @@ export function MemoEditor() {
     return (i > 15 ? "…" : "") + m.text.slice(Math.max(0, i - 15), i + 40).replace(/\n/g, " ");
   };
 
-  const rows = active ? visibleLines(parseLines(active.text), closed) : [];
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -150,13 +148,13 @@ export function MemoEditor() {
                 ))}
               </div>
             )}
-            <input value={active.title} onChange={(e) => update({ title: e.target.value })} placeholder="제목"
-              className="mb-2 w-full border-b border-sky-mid bg-transparent pb-1 text-sm font-bold text-foreground outline-none" />
+            <input value={active.title} onChange={(e) => update({ title: e.target.value })} aria-label="메모 제목" placeholder="제목"
+              className="mb-2 w-full border-b border-sky-mid bg-transparent pb-2 text-xl font-bold text-foreground outline-none" />
 
             <div className="mb-2 flex flex-wrap items-center gap-1 text-xs">
               <div className="flex overflow-hidden rounded-md border border-sky-mid">
-                <button onClick={() => setMode("edit")} className={`px-2 py-0.5 ${mode === "edit" ? "bg-sky-soft text-primary" : "text-muted-foreground"}`}>✏️ 편집</button>
-                <button onClick={() => setMode("view")} className={`px-2 py-0.5 ${mode === "view" ? "bg-sky-soft text-primary" : "text-muted-foreground"}`}>📖 토글 보기</button>
+                <button onClick={() => setMode("edit")} className={`px-2 py-0.5 ${mode === "edit" ? "bg-sky-soft text-primary" : "text-muted-foreground"}`}>원문 편집</button>
+                <button onClick={() => setMode("view")} className={`px-2 py-0.5 ${mode === "view" ? "bg-sky-soft text-primary" : "text-muted-foreground"}`}>블록 편집</button>
               </div>
               <button onClick={insertToggle} className="rounded-md border border-sky-mid px-2 py-0.5 text-primary hover:bg-sky-soft">▶ 토글</button>
               {mode === "edit" && <>
@@ -166,6 +164,10 @@ export function MemoEditor() {
               <button onClick={() => add(active.id)} className="rounded-md border border-sky-mid px-2 py-0.5 text-primary hover:bg-sky-soft">＋ 하위 페이지</button>
             </div>
 
+            <details className="mb-2 text-xs text-muted-foreground">
+              <summary className="cursor-pointer">단축키 안내</summary>
+              <p className="mt-1 leading-relaxed">줄 시작에서 &gt; + Space: 토글 · # / ## / ### + Space: 제목 · - 또는 * + Space: 목록 · [] + Space: 체크박스<br />/: 명령어 메뉴 (↑↓ 선택, Enter 실행, Esc 닫기) · Enter: 다음 블록 · Shift+Enter: 일반 줄 추가<br />Tab / Shift+Tab: 들여쓰기 / 내어쓰기 · Ctrl(⌘)+Alt+0~3: 본문·제목 · 4: 체크박스 · 5: 목록 · 7: 토글</p>
+            </details>
             {mode === "edit" ? (
               <>
                 <AutoTextarea ref={taRef} value={active.text} onChange={(e) => update({ text: e.target.value })} onKeyDown={onKey}
@@ -173,19 +175,7 @@ export function MemoEditor() {
                   className="min-h-[40vh] w-full resize-none overflow-hidden bg-transparent font-sans text-sm leading-relaxed text-foreground outline-none" />
               </>
             ) : (
-              <div className="min-h-[40vh] text-sm leading-relaxed text-foreground">
-                {rows.length === 1 && !rows[0]!.text ? <p className="text-muted-foreground">내용이 없어요.</p> : rows.map((r) => (
-                  <div key={r.idx} style={{ paddingLeft: r.depth * 18 }} className="flex min-h-[1.6em] items-start whitespace-pre-wrap">
-                    {r.toggle ? (
-                      <button onClick={() => setClosed((s) => { const n = new Set(s); n.has(r.idx) ? n.delete(r.idx) : n.add(r.idx); return n; })}
-                        className="flex items-start gap-1 text-left font-medium hover:text-primary">
-                        <span className={`mt-0.5 inline-block w-3 text-[10px] text-muted-foreground transition-transform ${closed.has(r.idx) || !r.hasChildren ? "" : "rotate-90"}`}>▶</span>
-                        {r.text || "토글"}
-                      </button>
-                    ) : <span>{r.text}</span>}
-                  </div>
-                ))}
-              </div>
+              <MemoBlocks key={active.id} text={active.text} onChange={(text) => update({ text })} onAddPage={() => add(active.id)} />
             )}
 
             {children.length > 0 && (
