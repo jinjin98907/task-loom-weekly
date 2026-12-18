@@ -150,7 +150,7 @@ function Dashboard() {
   const subjectsOf = (k: string) => { const d = get(k); return PERIODS.map((p) => subjectFor(yCells, k, myClass, p, d.periods[p] ?? "")); };
   /** 내용이 있는 복사 교시를 날짜 k에 넣는다. 다른 내용이 있던 교시는 먼저 물어본다. */
   const applyPeriods = (k: string, list: (PeriodClip | undefined)[], question: (n: number) => string, extra?: (d: DayData) => DayData) => {
-    const lost = periodConflicts(list, subjectsOf(k), get(k).details ?? []);
+    const lost = periodConflicts(list, subjectsOf(k), get(k).details ?? [], get(k).evals ?? []);
     if (lost && !confirm(question(lost))) return;
     let cur: YCells = {};
     try { cur = JSON.parse(localStorage.getItem(YEARLY_KEY) || "{}"); } catch {}

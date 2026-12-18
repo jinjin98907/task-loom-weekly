@@ -36,7 +36,7 @@ export function toggleTodo(raw: string) {
 const depthOf = (raw: string | undefined) => Math.floor((/^[ \t]*/.exec(raw ?? '')?.[0] ?? '').replace(/\t/g, '  ').length / 2);
 const isBlank = (raw: string | undefined) => !raw || raw.trim() === '';
 /** Last line of the block starting at idx: the line plus the more-indented lines under it. */
-function blockEnd(lines: string[], idx: number) {
+export function blockEnd(lines: string[], idx: number) {
   const depth = depthOf(lines[idx]);
   let end = idx;
   for (let j = idx + 1; j < lines.length; j++) {

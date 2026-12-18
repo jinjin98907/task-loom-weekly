@@ -51,4 +51,9 @@ describe("교시·하루 붙여넣기", () => {
   it("다른 내용이 이미 있는 교시만 덮어쓰기로 센다", () => {
     expect(periodConflicts([korean, korean, korean, none], ["수학", "국어", "", "체육"], ["", "읽기\n준비물: 공책", "", ""])).toBe(1);
   });
+  it("대상 교시의 다른 평가 선택도 덮어쓰기로 세고, 빈 교시는 묻지 않는다", () => {
+    expect(periodConflicts([{ subject: "평가", detail: "", evalId: "" }], [""], [""], ["e9"])).toBe(1);
+    expect(periodConflicts([korean], ["국어"], ["읽기\n준비물: 공책"], ["e1"])).toBe(0);
+    expect(periodConflicts([korean], [""], [""], [""])).toBe(0);
+  });
 });

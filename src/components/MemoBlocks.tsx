@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import { AutoTextarea } from './AutoTextarea';
 import { parseLines, visibleLines } from '@/lib/memos';
-import { blockPrefixes, changeBlock, clipboardLines, editBlock, pasteIntoBlock, indentLines, moveBlock, readBlock, removeLines, splitBlock, toggleTodo, type BlockKind } from '@/lib/memo-markdown';
+import { blockEnd, blockPrefixes, changeBlock, clipboardLines, editBlock, pasteIntoBlock, indentLines, moveBlock, readBlock, removeLines, splitBlock, toggleTodo, type BlockKind } from '@/lib/memo-markdown';
 
 const commands: { label: string; kind: BlockKind | 'page' }[] = [
   { label: '본문', kind: 'text' }, { label: '토글', kind: 'toggle' },
@@ -180,26 +180,31 @@ export function MemoBlocks({ text, onChange, onAddPage }: { text: string; onChan
             else replace(row.idx, next);
           }}
           // With nothing selected, Ctrl+C / Ctrl+X take the whole line, marker included.
+          // A folded toggle carries the lines hidden under it.
           onCopy={e => {
             const el = e.currentTarget;
             if (el.selectionStart !== el.selectionEnd || !raw.trim()) return;
-            e.preventDefault(); copiedLines = raw; e.clipboardData.setData('text/plain', raw);
+            const own = lines.slice(row.idx, (closed.has(row.idx) ? blockEnd(lines, row.idx) : row.idx) + 1).join('\n');
+            e.preventDefault(); copiedLines = own; e.clipboardData.setData('text/plain', own);
           }}
           onCut={e => {
             const el = e.currentTarget;
             if (el.selectionStart !== el.selectionEnd || !raw.trim()) return;
-            e.preventDefault(); copiedLines = raw; e.clipboardData.setData('text/plain', raw);
-            const next = removeLines(lines, row.idx, row.idx);
+            const to = closed.has(row.idx) ? blockEnd(lines, row.idx) : row.idx;
+            const own = lines.slice(row.idx, to + 1).join('\n');
+            e.preventDefault(); copiedLines = own; e.clipboardData.setData('text/plain', own);
+            const next = removeLines(lines, row.idx, to);
             onChange(next.join('\n')); setClosed(new Set()); focus(Math.min(row.idx, next.length - 1), 0);
           }}
           onPaste={e => {
             const text = e.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n');
             const el = e.currentTarget;
             if (text && text === copiedLines) {
-              // Whole lines copied here go in as lines of their own: over an empty block, otherwise below this one.
+              // Whole lines copied here go in as lines of their own: over an empty block, otherwise below this one and the lines indented under it.
               e.preventDefault();
               const pasted = text.split('\n');
-              if (raw.trim()) splice(row.idx + 1, 0, pasted, row.idx + pasted.length);
+              const below = blockEnd(lines, row.idx) + 1;
+              if (raw.trim()) splice(below, 0, pasted, below + pasted.length - 1);
               else splice(row.idx, 1, pasted, row.idx + pasted.length - 1);
               return;
             }

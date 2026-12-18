@@ -32,13 +32,14 @@ export function copyDay(day: DayLike, subjects: string[]): DayClip {
 export const isEmptyDay = (clip: DayClip) =>
   !clip.todos.length && !clip.times.length && !clip.notices.length && clip.periods.every(isEmptyPeriod);
 
-/** 붙여넣으면 지워지는 교시 수: 대상 교시에 다른 내용이 이미 있는 경우만 센다. */
-export function periodConflicts(clip: (PeriodClip | undefined)[], subjects: string[], details: string[]): number {
+/** 붙여넣으면 지워지는 교시 수: 대상 교시에 다른 내용이나 다른 평가 선택이 이미 있는 경우만 센다. */
+export function periodConflicts(clip: (PeriodClip | undefined)[], subjects: string[], details: string[], evals: string[] = []): number {
   return PERIODS.filter((p) => {
     const c = clip[p];
     if (!c || isEmptyPeriod(c)) return false;
     const [s, d] = [subjects[p] ?? "", details[p] ?? ""];
-    return (s.trim() !== "" || d.trim() !== "") && (s !== c.subject || d !== c.detail);
+    const ev = evals[p] ?? "";
+    return ((s.trim() !== "" || d.trim() !== "") && (s !== c.subject || d !== c.detail)) || (ev !== "" && ev !== c.evalId);
   }).length;
 }
 
