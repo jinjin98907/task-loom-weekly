@@ -36,7 +36,7 @@ describe("교시·하루 붙여넣기", () => {
   it("목록은 기존 항목 뒤에 새 ID로 덧붙이고 내용·완료·태그를 유지한다", () => {
     const kept: Todo = { id: "z", text: "기존 업무", done: false };
     let n = 0;
-    const next = pasteDay({ todos: [kept], notices: [] }, copyDay(source, ["국어"]), () => `n${n++}`);
+    const next = pasteDay({ todos: [kept], times: [] as Todo[], notices: [] as Todo[] }, copyDay(source, ["국어"]), () => `n${n++}`);
     expect(next.todos).toEqual([kept, { ...todo, id: "n0" }]);
     expect(next.times).toEqual([{ id: "n1", text: "2시 회의", done: false }]);
     expect(source.todos).toEqual([todo]);
