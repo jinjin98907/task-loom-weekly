@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clipboardLines, pasteIntoBlock, changeBlock, editBlock, moveBlock, indentLines, removeLines, readBlock, splitBlock, toggleTodo } from './memo-markdown';
+import { blockEnd, clipboardLines, pasteIntoBlock, changeBlock, editBlock, moveBlock, indentLines, removeLines, readBlock, splitBlock, toggleTodo } from './memo-markdown';
 describe('smart memo markdown', () => {
   it.each([['> ', 'toggle'], ['# ', 'h1'], ['## ', 'h2'], ['### ', 'h3'], ['- ', 'bullet'], ['* ', 'bullet'], ['[] ', 'todo'], ['[ ] ', 'todo']])('converts %s after Space', (prefix, kind) => {
     expect(readBlock(prefix + '내용').kind).toBe(kind);
@@ -56,5 +56,9 @@ describe('smart memo markdown', () => {
   it('replaces the selected text and keeps a pasted marker on an empty block', () => {
     expect(pasteIntoBlock('가나다', 1, 2, ['X', 'Y'])).toEqual({ lines: ['가X', 'Y다'], pos: 1 });
     expect(pasteIntoBlock('- ', 0, 0, ['# 제목', '본문'])).toEqual({ lines: ['# 제목', '본문'], pos: 2 });
+  });
+  it('finds the last child so whole-line paste cannot split a parent from its children', () => {
+    expect(blockEnd(['> 부모', '  자식', '    손자', '다음'], 0)).toBe(2);
+    expect(blockEnd(['> 부모', '  자식', '다음'], 2)).toBe(2);
   });
 });
