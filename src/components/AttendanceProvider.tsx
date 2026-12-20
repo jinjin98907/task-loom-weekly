@@ -6,8 +6,10 @@ import { readAttendanceState, mutateAttendanceState } from '@/lib/attendance-sto
 import { attendanceDays, editAttendance, emptyState, mergeAttendance, enqueue, acknowledgeBackup, requeueArchiveRestore, type AttendanceState } from '@/lib/attendance-storage/model';
 import { normalizeAttendance, type Attendance } from '@/lib/attendance';
 
+import { registerPeriod } from '@/lib/attendance-storage/period';
+
 export type BackupStatus = '백업 완료' | '백업 중' | '백업 대기' | '백업 실패' | '구글 스프레드시트 연결 안 됨';
-type Value = { state: AttendanceState; loaded: boolean; owner: string | null; status: BackupStatus; error: string; save: (date: string, classroom: string, value: Attendance) => Promise<void>; backup: () => Promise<boolean>; preview: () => Promise<AttendanceState | null>; restore: (remote: AttendanceState, mode: 'merge' | 'replace', markDirty?: boolean) => Promise<void>; importLegacy: (days: Record<string, { attendance?: unknown }>, classroom: string) => Promise<void> };
+type Value = { state: AttendanceState; loaded: boolean; owner: string | null; status: BackupStatus; error: string; save: (date: string, classroom: string, value: Attendance) => Promise<void>; savePeriod: (recordId: string, end: string) => Promise<boolean>; backup: () => Promise<boolean>; preview: () => Promise<AttendanceState | null>; restore: (remote: AttendanceState, mode: 'merge' | 'replace', markDirty?: boolean) => Promise<void>; importLegacy: (days: Record<string, { attendance?: unknown }>, classroom: string) => Promise<void> };
 const Context = createContext<Value | null>(null);
 export function useAttendanceStorage() { const value = useContext(Context); if (!value) throw new Error('출결 저장소를 열지 못했어요.'); return value; }
 export function AttendanceProvider({ children }: { children: ReactNode }) {
@@ -96,6 +98,20 @@ export function AttendanceProvider({ children }: { children: ReactNode }) {
      if (ticket === editRevision.current) { notify(id, next); blocked.current = false; setStatus('백업 대기'); setError(''); }
    } catch { if (liveOwner.current === id) setError('출결을 기기에 저장하지 못했어요. 입력 내용을 확인하고 다시 시도해 주세요.'); }
  };
+ const savePeriod: Value['savePeriod'] = async (recordId, end) => {
+   if (!owner || !loaded) return false;
+   const id = owner;
+   ++editRevision.current;
+   try {
+     const next = await mutateAttendanceState(id, current => registerPeriod(current, recordId, end, new Date().toISOString(), () => crypto.randomUUID()));
+     notify(id, next);
+     if (liveOwner.current !== id) return false;
+     blocked.current = false; setStatus('백업 대기'); setError(''); return true;
+   } catch (cause) {
+     if (liveOwner.current === id) setError(cause instanceof Error ? cause.message : '기간 출결을 저장하지 못했어요. 다시 시도해 주세요.');
+     return false;
+   }
+ };
  const preview: Value['preview'] = async () => {
    if (!owner) return null;
    const id = owner;
@@ -149,5 +165,5 @@ export function AttendanceProvider({ children }: { children: ReactNode }) {
    });
    notify(id, next); setStatus(next.pending.length ? '백업 대기' : '백업 완료');
  };
- return <Context.Provider value={{ state, loaded, owner, status, error, save, backup, preview, restore, importLegacy }}>{children}</Context.Provider>;
+ return <Context.Provider value={{ state, loaded, owner, status, error, save, savePeriod, backup, preview, restore, importLegacy }}>{children}</Context.Provider>;
 }

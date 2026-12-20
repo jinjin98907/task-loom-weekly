@@ -1,5 +1,7 @@
 import { ATTENDANCE_KINDS, attendanceEntries, setAttendanceEntries, emptyAttendance, normalizeAttendance, type Attendance, type StudentDocuments } from '../attendance';
 
+import { samePeriod } from './period';
+
 export const SPREADSHEET_ID = '1sPDQgO7irHOiJHxgf07wdG1qzaW5afXWMtJ-_ZA6BPM';
 export const STUDENT_HEADERS = ['학생 고유 ID', '학년도', '학년', '반', '학생 번호', '학생 이름', '최종 수정 일시'];
 export const RECORD_HEADERS = ['출결 기록 고유 ID', '학년도', '학기', '학년', '반', '날짜', '학생 고유 ID', '학생 번호', '학생 이름', '출결 유형', '출결 구분', '출결 사유', '비고', '최초 등록 일시', '최종 수정 일시', '삭제 여부', '서류 제출 정보', '결석계', '추가서류', '신청서', '보고서'];
@@ -54,6 +56,14 @@ export function editAttendance(state: AttendanceState, date: string, classroom: 
         next.students.push(student); enqueue(next, 'students', student.id, now);
       }
       const record: RecordEntry = { id: existing?.id ?? entry.id ?? makeId(), year, semester: date.slice(5, 10) >= '08-25' || date.slice(5, 10) < '03-01' ? '2' : '1', grade: existing?.grade ?? '', classroom, date, studentId: student.id, number: existing?.number ?? '', name: entry.name, kind: kind.n, category: existing?.category ?? '', reason: entry.reason, memo: existing?.memo ?? '', createdAt: existing?.createdAt ?? now, updatedAt: existing?.updatedAt ?? now, deleted: false, documents: entry.documents ?? {} };
+      // Propagate only changed checkboxes, not stale unrelated document values.
+      if (existing) {
+        const keys = (['absenceForm', 'additional', 'application', 'report'] as const).filter(key => (existing.documents[key] === true) !== (record.documents[key] === true));
+        for (const linked of next.records) if (!linked.deleted && linked.id !== record.id && samePeriod(existing, linked) && keys.length) {
+          for (const key of keys) linked.documents[key] = record.documents[key] === true;
+          linked.updatedAt = now; enqueue(next, 'records', linked.id, now);
+        }
+      }
       seen.add(record.id);
       if (!existing || JSON.stringify({ ...existing, updatedAt: '' }) !== JSON.stringify({ ...record, updatedAt: '' })) {
         record.updatedAt = now;
