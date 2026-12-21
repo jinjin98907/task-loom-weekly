@@ -22,7 +22,7 @@ function MemoFullPage() {
     <div className="flex h-dvh flex-col bg-background">
       <div className="flex justify-end border-b border-sky-mid px-3 py-1">
         <a
-          href="/auth"
+          href={user ? "/auth?account=true" : "/auth"}
           target="_blank"
           rel="noopener"
           title={user ? "로그인 정보 보기" : "로그인하면 다른 기기와 메모가 연동돼요"}

@@ -1,14 +1,17 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AppTabs } from "@/components/AppTabs";
 import { Button } from "@/components/ui/button";
 import { useAccount } from "@/components/CloudSync";
 import { syncNow } from "@/lib/cloud-sync-client";
+import { skipsSignIn } from "@/lib/session-keep";
 import { releaseLocalOwner, notifyLocalOwnerChange } from "@/lib/cloud-local-owner";
 
 export const Route = createFileRoute("/auth")({
   ssr: false,
+  validateSearch: (search: Record<string, unknown>): { account?: boolean } =>
+    search["account"] === true || search["account"] === "true" ? { account: true } : {},
   head: () => ({
     meta: [
       { title: "로그인 · 데이터 동기화 | 우리반 대시보드" },
@@ -25,13 +28,20 @@ export const Route = createFileRoute("/auth")({
 function AuthPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { user } = useAccount();
+  const { user, loading } = useAccount();
+  const { account } = Route.useSearch();
   const signedInEmail = user?.email ?? null;
   const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "error" | "info"; text: string } | null>(null);
+
+  // 유효한 로그인 세션이 있으면 로그인 화면을 건너뛰고 대시보드로 간다.
+  const skip = skipsSignIn(Boolean(user), loading, account === true);
+  useEffect(() => {
+    if (skip && !busy) void navigate({ to: "/", replace: true });
+  }, [skip, busy, navigate]);
 
   const afterAuth = async () => {
     try {
@@ -161,7 +171,9 @@ function AuthPage() {
     <div className="min-h-screen bg-background p-6">
       <AppTabs />
       <div className="mx-auto mt-10 w-full max-w-md rounded-2xl border bg-card p-6 shadow-sm">
-        {signedInEmail ? (
+        {loading || skip ? (
+          <p role="status" className="py-6 text-center text-sm text-muted-foreground">로그인 상태를 확인하고 있어요…</p>
+        ) : signedInEmail ? (
           <div className="space-y-4 text-center">
             <h1 className="font-display text-2xl text-foreground">☁️ 동기화 켜짐</h1>
             <p className="text-sm text-muted-foreground">

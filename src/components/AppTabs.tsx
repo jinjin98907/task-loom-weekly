@@ -36,6 +36,7 @@ export function AppTabs() {
       </button>
       <Link
         to="/auth"
+        search={signedIn ? { account: true } : {}}
         className={`-mb-px rounded-t-lg border border-transparent px-4 py-2 text-sm font-semibold hover:bg-sky-soft ${signedIn ? "text-primary" : "text-muted-foreground"}`}
       >
         ☁️ {signedIn ? "동기화 켜짐" : "로그인"}

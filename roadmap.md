@@ -17,3 +17,5 @@ Copy/paste validation: 198 tests passed before the last child-boundary test. Bro
 - [x] Attendance: student-side period calendar and weekday registration without overwriting unrelated entries.
 - [x] Attendance: synchronize linked document checks and retain linkage in existing backups/restores.
 - [x] Verify rules: 209 tests passed; test-account browser checks covered weekday registration, cross-day check/uncheck, reload and mobile calendar. Actual account and live Google backup were not exercised.
+
+- [x] Auto sign-in: a valid saved session skips the sign-in screen and opens the dashboard; a network failure no longer hides the signed-in account; sign-out or a rejected session asks to sign in again. Checked with a mocked session on desktop and mobile (test-user creation was unavailable); not checked with the real account.

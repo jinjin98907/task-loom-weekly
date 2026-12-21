@@ -4,6 +4,7 @@ import { useRouter } from "@tanstack/react-router";
 import type { User } from "@supabase/supabase-js";
 import { startSyncLoop } from "@/lib/cloud-sync-client";
 import { prepareLocalOwner, releaseLocalOwner, notifyLocalOwnerChange, OWNER_KEY } from "@/lib/cloud-local-owner";
+import { keepsSavedSession } from "@/lib/session-keep";
 import { RECOVERY_KEY, recoveryFingerprint, validRecoveryProof } from "@/lib/password-reset";
 
 const AccountContext = createContext<{ user: User | null; loading: boolean; recovery: boolean; finishRecovery: () => void }>({ user: null, loading: true, recovery: false, finishRecovery: () => {} });
@@ -29,12 +30,13 @@ export function CloudSync({ children }: { children: ReactNode }) {
         const ticket = ++revision;
         const { data, error } = await supabase.auth.getUser();
         if (!active || ticket !== revision) return;
-        if (error && !navigator.onLine) {
+        const failure = { offline: !navigator.onLine, retryable: error?.name === "AuthRetryableFetchError" };
+        if (error && (failure.offline || failure.retryable)) {
           const { data: saved } = await supabase.auth.getSession();
           if (!active || ticket !== revision) return;
-          // Offline access uses only the same previously verified account's local mirror.
+          // An unreachable server keeps only the same previously verified account's local mirror.
           const offlineUser = saved.session?.user;
-          if (offlineUser?.id === localStorage.getItem(OWNER_KEY)) { setAccount({ user: offlineUser ?? null, loading: false }); return; }
+          if (offlineUser && keepsSavedSession(failure, offlineUser.id, localStorage.getItem(OWNER_KEY))) { setAccount({ user: offlineUser, loading: false }); return; }
         }
         const user = error ? null : data.user;
         let validRecovery = false;
@@ -71,7 +73,10 @@ export function CloudSync({ children }: { children: ReactNode }) {
           if (event !== "SIGNED_OUT") void queryClient.invalidateQueries();
         }, 0);
       });
-      unsubscribe = () => data.subscription.unsubscribe();
+      // A check that failed while offline is repeated once the connection returns.
+      const recheck = () => { void refresh(); };
+      window.addEventListener("online", recheck);
+      unsubscribe = () => { data.subscription.unsubscribe(); window.removeEventListener("online", recheck); };
       void refresh();
       stopLoop = startSyncLoop();
     }).catch(() => { if (active) setAccount({ user: null, loading: false }); });
