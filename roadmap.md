@@ -1,6 +1,6 @@
 # Tasks
 
-- [ ] Password reset: email request, verified recovery form, validation and browser checks.
+- [x] Password reset: email request, verified recovery form, validation and browser checks. Four unit tests passed; browser checks used simulated email/auth responses for request, missing-link rejection, recovery/reload, confirmation, completion cleanup and mobile layout. Actual email delivery and account password changes were not exercised.
 
 - [x] Dashboard: stop re-rendering every day cell and recomputing lesson progress on each keystroke.
 - [x] Yearly timetable: re-render only the edited week while typing or drag-selecting.

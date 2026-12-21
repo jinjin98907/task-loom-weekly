@@ -18,7 +18,7 @@ export const Route = createFileRoute("/reset-password")({
 });
 
 function ResetPasswordPage() {
-  const { user, loading, recovery } = useAccount();
+  const { user, loading, recovery, finishRecovery } = useAccount();
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [busy, setBusy] = useState(false);
@@ -37,6 +37,7 @@ function ResetPasswordPage() {
       if (updateError) {
         setError("비밀번호를 변경하지 못했어요. 이전과 다른 비밀번호를 사용하고, 계속 실패하면 새 재설정 링크를 요청해 주세요.");
       } else {
+        finishRecovery();
         setPassword(""); setConfirmation(""); setDone(true);
       }
     } catch { setError("비밀번호를 변경하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요."); }

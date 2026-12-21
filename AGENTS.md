@@ -11,6 +11,8 @@
 
 ## Rules
 
+- Password recovery provenance is owned by the root CloudSync auth subscriber and bounded to the verified session fingerprint and a short tab-local lifetime; clear it after completion or sign-out. Why: recovery survives reload without granting password-reset UI to ordinary sign-in sessions or URL markers.
+
 - Keep dashboard day/week selection in optional URL search state and date generation in dashboard-view.ts; mobile week mode shows one horizontally scrollable week while desktop retains four weeks. Why: view changes share existing data without changing storage or desktop behavior.
 
 - Move dashboard checklist items with a pure browser-safe helper in one state update; expose date movement only through the checklist's optional TodoList callback. Why: source removal and destination insertion stay atomic without enabling movement for time reminders or notices.
