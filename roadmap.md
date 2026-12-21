@@ -1,5 +1,7 @@
 # Tasks
 
+- [ ] Password reset: email request, verified recovery form, validation and browser checks.
+
 - [x] Dashboard: stop re-rendering every day cell and recomputing lesson progress on each keystroke.
 - [x] Yearly timetable: re-render only the edited week while typing or drag-selecting.
 - [x] Version history: write snapshots to the device in batches.

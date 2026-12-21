@@ -17,6 +17,7 @@ import { Route as EvaluationRouteImport } from './routes/evaluation'
 import { Route as MemoRouteImport } from './routes/memo'
 import { Route as MemoFullRouteImport } from './routes/memo-full'
 import { Route as ProgressRouteImport } from './routes/progress'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as YearlyRouteImport } from './routes/yearly'
 
 const IndexRoute = IndexRouteImport.update({
@@ -59,6 +60,11 @@ const ProgressRoute = ProgressRouteImport.update({
   path: '/progress',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const YearlyRoute = YearlyRouteImport.update({
   id: '/yearly',
   path: '/yearly',
@@ -74,6 +80,7 @@ export interface FileRoutesByFullPath {
   '/memo': typeof MemoRoute
   '/memo-full': typeof MemoFullRoute
   '/progress': typeof ProgressRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/yearly': typeof YearlyRoute
 }
 export interface FileRoutesByTo {
@@ -85,6 +92,7 @@ export interface FileRoutesByTo {
   '/memo': typeof MemoRoute
   '/memo-full': typeof MemoFullRoute
   '/progress': typeof ProgressRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/yearly': typeof YearlyRoute
 }
 export interface FileRoutesById {
@@ -97,6 +105,7 @@ export interface FileRoutesById {
   '/memo': typeof MemoRoute
   '/memo-full': typeof MemoFullRoute
   '/progress': typeof ProgressRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/yearly': typeof YearlyRoute
 }
 export interface FileRouteTypes {
@@ -110,6 +119,7 @@ export interface FileRouteTypes {
     | '/memo'
     | '/memo-full'
     | '/progress'
+    | '/reset-password'
     | '/yearly'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -121,6 +131,7 @@ export interface FileRouteTypes {
     | '/memo'
     | '/memo-full'
     | '/progress'
+    | '/reset-password'
     | '/yearly'
   id:
     | '__root__'
@@ -132,6 +143,7 @@ export interface FileRouteTypes {
     | '/memo'
     | '/memo-full'
     | '/progress'
+    | '/reset-password'
     | '/yearly'
   fileRoutesById: FileRoutesById
 }
@@ -144,6 +156,7 @@ export interface RootRouteChildren {
   MemoRoute: typeof MemoRoute
   MemoFullRoute: typeof MemoFullRoute
   ProgressRoute: typeof ProgressRoute
+  ResetPasswordRoute: typeof ResetPasswordRoute
   YearlyRoute: typeof YearlyRoute
 }
 
@@ -205,6 +218,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProgressRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/yearly': {
       id: '/yearly'
       path: '/yearly'
@@ -224,6 +244,7 @@ const rootRouteChildren: RootRouteChildren = {
   MemoRoute: MemoRoute,
   MemoFullRoute: MemoFullRoute,
   ProgressRoute: ProgressRoute,
+  ResetPasswordRoute: ResetPasswordRoute,
   YearlyRoute: YearlyRoute,
 }
 export const routeTree = rootRouteImport

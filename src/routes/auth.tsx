@@ -27,7 +27,7 @@ function AuthPage() {
   const queryClient = useQueryClient();
   const { user } = useAccount();
   const signedInEmail = user?.email ?? null;
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -90,6 +90,24 @@ function AuthPage() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const requestReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      const { supabase } = await import("@/integrations/supabase/client");
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
+      setMsg(error
+        ? { kind: "error", text: "재설정 메일을 요청하지 못했어요. 잠시 후 다시 시도해 주세요." }
+        : { kind: "info", text: "가입된 이메일이라면 재설정 링크가 발송됩니다. 받은편지함과 스팸함을 확인하고, 링크를 열어 새 비밀번호를 설정해 주세요." });
+    } catch {
+      setMsg({ kind: "error", text: "재설정 메일을 요청하지 못했어요. 인터넷 연결을 확인해 주세요." });
+    } finally { setBusy(false); }
   };
 
   const oauth = async (provider: "google" | "lovable") => {
@@ -170,9 +188,9 @@ function AuthPage() {
         ) : (
           <div className="space-y-4">
             <div className="text-center">
-              <h1 className="font-display text-2xl text-foreground">☁️ 로그인</h1>
+              <h1 className="font-display text-2xl text-foreground">{mode === "forgot" ? "비밀번호 재설정" : "☁️ 로그인"}</h1>
               <p className="mt-1 text-sm text-muted-foreground">
-                로그인하면 이 기기의 데이터가 클라우드에 저장되고, 다른 기기·브라우저에서도 같은 데이터를 쓸 수 있어요.
+                {mode === "forgot" ? "가입한 이메일을 입력하면 새 비밀번호를 설정할 링크를 보내드려요." : "로그인하면 이 기기의 데이터가 클라우드에 저장되고, 다른 기기·브라우저에서도 같은 데이터를 쓸 수 있어요."}
               </p>
             </div>
 
@@ -201,7 +219,7 @@ function AuthPage() {
               <span className="h-px flex-1 bg-border" />
             </div>
 
-            <form onSubmit={mode === "signin" ? signIn : signUp} className="space-y-2">
+            <form onSubmit={mode === "forgot" ? requestReset : mode === "signin" ? signIn : signUp} className="space-y-2">
               <input
                 type="email"
                 required
@@ -212,7 +230,7 @@ function AuthPage() {
                 autoComplete="email"
                 className={inputCls}
               />
-              <input
+              {mode !== "forgot" && <input
                 type="password"
                 required
                 minLength={6}
@@ -222,18 +240,20 @@ function AuthPage() {
                 aria-label="비밀번호"
                 autoComplete={mode === "signin" ? "current-password" : "new-password"}
                 className={inputCls}
-              />
+              />}
               <Button
                 type="submit"
                 disabled={busy}
                 className="w-full rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition hover:opacity-90 disabled:opacity-60"
               >
-                {busy ? "잠시만요…" : mode === "signin" ? "로그인" : "회원가입"}
+                {busy ? "잠시만요…" : mode === "forgot" ? "재설정 링크 보내기" : mode === "signin" ? "로그인" : "회원가입"}
               </Button>
             </form>
 
+            {mode === "signin" && <Button variant="link" className="h-auto p-0 text-sm" disabled={busy} onClick={() => { setMode("forgot"); setPassword(""); setMsg(null); }}>비밀번호를 잊으셨나요?</Button>}
+
             <p className="text-center text-xs text-muted-foreground">
-              {mode === "signin" ? "계정이 없나요? " : "이미 계정이 있나요? "}
+              {mode === "forgot" ? "" : mode === "signin" ? "계정이 없나요? " : "이미 계정이 있나요? "}
               <Button
                 variant="link"
                 className="h-auto p-0 font-semibold"
